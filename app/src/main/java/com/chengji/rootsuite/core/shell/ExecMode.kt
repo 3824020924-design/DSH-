@@ -22,16 +22,11 @@ data class ExecRequest(
 )
 
 sealed class ShellEvent {
-    data class Started(val pid: Int) : ShellEvent()
+    /** mode 是实际使用的模式，可能因环境降级而与请求不同。 */
+    data class Started(val pid: Int, val mode: ExecMode) : ShellEvent()
     data class Stdout(val text: String) : ShellEvent()
     data class Stderr(val text: String) : ShellEvent()
     data class Exited(val code: Int) : ShellEvent()
     data class Failed(val message: String) : ShellEvent()
-}
-
-class ShellHandle(
-    val pid: Int,
-    private val onTerminate: () -> Unit,
-) {
-    fun terminate() = onTerminate()
+    data class Warn(val message: String) : ShellEvent()
 }

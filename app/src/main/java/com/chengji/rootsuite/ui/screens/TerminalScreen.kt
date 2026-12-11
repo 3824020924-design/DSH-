@@ -69,6 +69,13 @@ fun TerminalScreen() {
     var running by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var showProcess by remember { mutableStateOf(false) }
+    var ptyOk by remember { mutableStateOf(true) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        ptyOk = ShellEngine.isPtyAvailable()
+        if (!ptyOk && mode == ExecMode.PTY) mode = ExecMode.PIPE
+    }
 
     fun submit(cmd: String) {
         val trimmed = cmd.trim()
@@ -80,11 +87,15 @@ fun TerminalScreen() {
                 ExecRequest(command = trimmed, mode = mode, user = ExecUser.ROOT)
             ).collect { ev ->
                 when (ev) {
-                    is ShellEvent.Started -> LogBus.info("  pid " + ev.pid)
+                    is ShellEvent.Started -> {
+                        LogBus.info("  pid " + ev.pid)
+                        if (ev.mode != mode) notice = "已自动降级为「" + ev.mode.label + "」"
+                    }
                     is ShellEvent.Stdout -> LogBus.out(ev.text)
                     is ShellEvent.Stderr -> LogBus.err(ev.text)
                     is ShellEvent.Exited -> LogBus.ok("  ✓ exit " + ev.code)
                     is ShellEvent.Failed -> LogBus.err("  ! " + ev.message)
+                    is ShellEvent.Warn -> LogBus.warn("  ⚠ " + ev.message)
                 }
             }
             running = false
@@ -127,20 +138,29 @@ fun TerminalScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExecMode.entries.forEach { m ->
                     val active = m == mode
+                    val enabled = !(m == ExecMode.PTY && !ptyOk)
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (active) pal.accent else pal.surfaceHi.copy(alpha = 0.5f),
+                        color = when {
+                            active -> pal.accent
+                            enabled -> pal.surfaceHi.copy(alpha = 0.5f)
+                            else -> pal.surfaceHi.copy(alpha = 0.22f)
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .clickable { mode = m },
+                            .clickable(enabled = enabled && !running) { mode = m },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 m.label,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) pal.background else pal.textSecondary,
+                                color = when {
+                                    active -> pal.background
+                                    enabled -> pal.textSecondary
+                                    else -> pal.textSecondary.copy(alpha = 0.4f)
+                                },
                             )
                         }
                     }
@@ -220,6 +240,32 @@ fun TerminalScreen() {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Stop, contentDescription = "终止", tint = Color.Black, modifier = Modifier.size(17.dp))
                     }
+                }
+            }
+
+            if (notice != null) {
+                Spacer(Modifier.height(5.dp))
+                Text(notice!!, fontSize = 10.5.sp, color = pal.warning)
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // 清屏
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = pal.surfaceHi.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .clickable { LogBus.clear() },
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "清屏", tint = pal.textSecondary, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("清屏", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = pal.textSecondary)
                 }
             }
 

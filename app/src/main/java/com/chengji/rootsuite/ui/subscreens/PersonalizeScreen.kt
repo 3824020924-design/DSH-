@@ -1,5 +1,7 @@
 package com.chengji.rootsuite.ui.subscreens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,16 @@ fun PersonalizeScreen(onBack: () -> Unit) {
 
     fun apply(block: (Personalization) -> Personalization) {
         scope.launch { prefs.updatePersonalization(block) }
+    }
+
+    // 系统文件选择器：把选中图片复制到应用私有目录，避免原文件被删后失效
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val dest = com.chengji.rootsuite.core.prefs.copyBgImage(ctx, uri)
+        if (dest != null) {
+            apply { it.copy(bgType = "image", bgImagePath = dest) }
+        }
     }
 
     GlassBackdrop {
@@ -147,6 +159,57 @@ fun PersonalizeScreen(onBack: () -> Unit) {
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // 背景自定义
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(15.dp)) {
+                        Text("页面背景", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            listOf("gradient" to "渐变色", "image" to "自定义图片").forEach { (type, label) ->
+                                val active = current.bgType == type
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (active) pal.accent else pal.surfaceHi.copy(alpha = 0.5f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                        .clickable {
+                                            apply { it.copy(bgType = type) }
+                                        },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(label, fontSize = 12.sp,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (active) pal.background else pal.textSecondary)
+                                    }
+                                }
+                            }
+                        }
+                        if (current.bgType == "image") {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = pal.accent.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(40.dp)
+                                    .clickable { picker.launch("image/*") },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        if (current.bgImagePath.isEmpty()) "选择本地图片" else "已选择 · 点击更换",
+                                        fontSize = 12.sp, fontWeight = FontWeight.Medium, color = pal.accent,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            SliderCard("背景遮罩", current.bgDim, showValue = { (it * 100).toInt().toString() + "%" }) { v ->
+                                apply { it.copy(bgDim = v) }
                             }
                         }
                     }

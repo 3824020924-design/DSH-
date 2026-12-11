@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.chengji.rootsuite.core.prefs.Personalization
 import com.chengji.rootsuite.ui.components.GlassBackdrop
 import com.chengji.rootsuite.ui.components.GlassCard
 import com.chengji.rootsuite.ui.subscreens.AboutScreen
@@ -45,7 +44,7 @@ import com.chengji.rootsuite.ui.theme.LocalGlass
 private enum class SettingsRoute { ROOT, PERSONALIZE, ABOUT, CHANGELOG }
 
 @Composable
-fun SettingsScreen(personalization: Personalization) {
+fun SettingsScreen() {
     var route by remember { mutableStateOf(SettingsRoute.ROOT) }
 
     when (route) {

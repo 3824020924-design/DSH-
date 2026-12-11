@@ -188,32 +188,6 @@ fun ChangelogScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun BackHeader(title: String, subtitle: String, onBack: () -> Unit) {
-    val pal = LocalGlass.current.palette
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = pal.surfaceHi.copy(alpha = 0.55f),
-            modifier = Modifier.size(36.dp),
-            onClick = onBack,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = pal.textPrimary, modifier = Modifier.size(19.dp))
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
-            Text(subtitle, fontSize = 11.sp, color = pal.textSecondary)
-        }
-    }
-}
 
 @Composable
 private fun BulletText(text: String) {

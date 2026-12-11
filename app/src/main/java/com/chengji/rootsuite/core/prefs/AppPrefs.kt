@@ -23,6 +23,12 @@ data class Personalization(
     val cardOpacity: Float = 0.55f,
     val fontScale: Float = 1.0f,
     val motionEnabled: Boolean = true,
+    /** 背景类型：gradient / image */
+    val bgType: String = "gradient",
+    /** 自定义背景图片路径（bgType=image 时生效） */
+    val bgImagePath: String = "",
+    /** 背景遮罩浓度 0~1，越大越压暗，保证前景可读 */
+    val bgDim: Float = 0.45f,
 )
 
 class PrefsRepository(private val context: Context) {
@@ -35,39 +41,41 @@ class PrefsRepository(private val context: Context) {
         val CARD_OPACITY = floatPreferencesKey("p_card_opacity")
         val FONT_SCALE = floatPreferencesKey("p_font_scale")
         val MOTION = booleanPreferencesKey("p_motion")
+        val BG_TYPE = stringPreferencesKey("p_bg_type")
+        val BG_IMAGE = stringPreferencesKey("p_bg_image")
+        val BG_DIM = floatPreferencesKey("p_bg_dim")
         val CONFIRM_DESTRUCTIVE = booleanPreferencesKey("p_confirm_destructive")
         val LOG_LINES = intPreferencesKey("p_log_lines")
+        val DISCLAIMER_ACCEPTED = booleanPreferencesKey("p_disclaimer_accepted")
     }
 
-    val personalization: Flow<Personalization> = context.dataStore.data.map { p ->
-        Personalization(
-            themeId = p[Keys.THEME] ?: "deep_sea",
-            glassStrength = p[Keys.GLASS] ?: 0.72f,
-            blurRadius = p[Keys.BLUR] ?: 28f,
-            cornerRadius = p[Keys.CORNER] ?: 26f,
-            cardOpacity = p[Keys.CARD_OPACITY] ?: 0.55f,
-            fontScale = p[Keys.FONT_SCALE] ?: 1.0f,
-            motionEnabled = p[Keys.MOTION] ?: true,
-        )
-    }
+    val personalization: Flow<Personalization> = context.dataStore.data.map { p -> p.toPersonalization() }
 
     val confirmDestructive: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.CONFIRM_DESTRUCTIVE] ?: true }
 
     val logLines: Flow<Int> = context.dataStore.data.map { it[Keys.LOG_LINES] ?: 400 }
 
+    /** 免责协议是否已同意（只弹一次用）。 */
+    val disclaimerAccepted: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.DISCLAIMER_ACCEPTED] ?: false }
+
+    private fun Preferences.toPersonalization() = Personalization(
+        themeId = this[Keys.THEME] ?: "deep_sea",
+        glassStrength = this[Keys.GLASS] ?: 0.72f,
+        blurRadius = this[Keys.BLUR] ?: 28f,
+        cornerRadius = this[Keys.CORNER] ?: 26f,
+        cardOpacity = this[Keys.CARD_OPACITY] ?: 0.55f,
+        fontScale = this[Keys.FONT_SCALE] ?: 1.0f,
+        motionEnabled = this[Keys.MOTION] ?: true,
+        bgType = this[Keys.BG_TYPE] ?: "gradient",
+        bgImagePath = this[Keys.BG_IMAGE] ?: "",
+        bgDim = this[Keys.BG_DIM] ?: 0.45f,
+    )
+
     suspend fun updatePersonalization(block: (Personalization) -> Personalization) {
         context.dataStore.edit { p ->
-            val cur = Personalization(
-                themeId = p[Keys.THEME] ?: "deep_sea",
-                glassStrength = p[Keys.GLASS] ?: 0.72f,
-                blurRadius = p[Keys.BLUR] ?: 28f,
-                cornerRadius = p[Keys.CORNER] ?: 26f,
-                cardOpacity = p[Keys.CARD_OPACITY] ?: 0.55f,
-                fontScale = p[Keys.FONT_SCALE] ?: 1.0f,
-                motionEnabled = p[Keys.MOTION] ?: true,
-            )
-            val next = block(cur)
+            val next = block(p.toPersonalization())
             p[Keys.THEME] = next.themeId
             p[Keys.GLASS] = next.glassStrength
             p[Keys.BLUR] = next.blurRadius
@@ -75,6 +83,9 @@ class PrefsRepository(private val context: Context) {
             p[Keys.CARD_OPACITY] = next.cardOpacity
             p[Keys.FONT_SCALE] = next.fontScale
             p[Keys.MOTION] = next.motionEnabled
+            p[Keys.BG_TYPE] = next.bgType
+            p[Keys.BG_IMAGE] = next.bgImagePath
+            p[Keys.BG_DIM] = next.bgDim
         }
     }
 
@@ -84,5 +95,9 @@ class PrefsRepository(private val context: Context) {
 
     suspend fun setLogLines(v: Int) {
         context.dataStore.edit { it[Keys.LOG_LINES] = v }
+    }
+
+    suspend fun setDisclaimerAccepted(v: Boolean) {
+        context.dataStore.edit { it[Keys.DISCLAIMER_ACCEPTED] = v }
     }
 }

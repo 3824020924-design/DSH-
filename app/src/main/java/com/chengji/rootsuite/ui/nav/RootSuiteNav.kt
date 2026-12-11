@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.chengji.rootsuite.core.prefs.Personalization
 import com.chengji.rootsuite.ui.screens.HomeScreen
 import com.chengji.rootsuite.ui.screens.PermRootScreen
 import com.chengji.rootsuite.ui.screens.SettingsScreen
@@ -58,7 +57,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun RootSuiteNav(personalization: Personalization) {
+fun RootSuiteNav() {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -71,14 +70,11 @@ fun RootSuiteNav(personalization: Personalization) {
             label = "tab_content",
         ) { current ->
             when (current) {
-                Tab.HOME -> HomeScreen(
-                    onOpenTab = { tab = it },
-                    personalization = personalization,
-                )
+                Tab.HOME -> HomeScreen(onOpenTab = { tab = it })
                 Tab.TEMP -> TempRootScreen()
                 Tab.PERM -> PermRootScreen()
                 Tab.TERMINAL -> TerminalScreen()
-                Tab.SETTINGS -> SettingsScreen(personalization = personalization)
+                Tab.SETTINGS -> SettingsScreen()
             }
         }
 

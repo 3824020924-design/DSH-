@@ -19,6 +19,9 @@ data class GlassTokens(
     val cardOpacity: Float,
     val glassStrength: Float,
     val motion: Boolean,
+    val bgType: String = "gradient",
+    val bgImagePath: String = "",
+    val bgDim: Float = 0.45f,
 )
 
 val LocalGlass = staticCompositionLocalOf {
@@ -39,6 +42,9 @@ fun tokensOf(p: Personalization): GlassTokens = GlassTokens(
     cardOpacity = p.cardOpacity,
     glassStrength = p.glassStrength,
     motion = p.motionEnabled,
+    bgType = p.bgType,
+    bgImagePath = p.bgImagePath,
+    bgDim = p.bgDim,
 )
 
 @Composable

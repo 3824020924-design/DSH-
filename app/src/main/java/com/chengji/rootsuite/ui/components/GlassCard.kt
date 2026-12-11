@@ -2,6 +2,7 @@ package com.chengji.rootsuite.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +20,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.rememberAsyncImagePainter
 import com.chengji.rootsuite.ui.theme.LocalGlass
 
 /**
@@ -92,27 +95,48 @@ fun GlassCard(
     )
 }
 
-/** 页面背景：底色 + 两团柔光，给玻璃提供折射层次。 */
+/**
+ * 页面背景。支持两种形态：
+ *   gradient —— 底色 + 两团柔光，给玻璃提供折射层次
+ *   image    —— 用户自选图片，按 cover 铺满，再叠一层可调浓度的暗色遮罩保证前景可读
+ */
 @Composable
 fun GlassBackdrop(content: @Composable BoxScope.() -> Unit) {
-    val pal = LocalGlass.current.palette
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(pal.background)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(pal.accent.copy(alpha = 0.20f), Color.Transparent),
-                    radius = 900f,
-                )
+    val tokens = LocalGlass.current
+    val pal = tokens.palette
+
+    Box(modifier = Modifier.fillMaxSize().background(pal.background)) {
+        if (tokens.bgType == "image" && tokens.bgImagePath.isNotEmpty()) {
+            Image(
+                painter = rememberAsyncImagePainter(tokens.bgImagePath),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(pal.accentAlt.copy(alpha = 0.12f), Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(900f, 2200f),
-                    radius = 800f,
-                )
-            ),
-        content = content,
-    )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = tokens.bgDim)),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(pal.accent.copy(alpha = 0.20f), Color.Transparent),
+                            radius = 900f,
+                        )
+                    )
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(pal.accentAlt.copy(alpha = 0.12f), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(900f, 2200f),
+                            radius = 800f,
+                        )
+                    ),
+            )
+        }
+        content()
+    }
 }

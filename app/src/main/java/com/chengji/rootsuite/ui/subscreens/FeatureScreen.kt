@@ -1,6 +1,5 @@
 package com.chengji.rootsuite.ui.subscreens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,14 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -42,24 +40,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chengji.rootsuite.core.command.Catalog
-import com.chengji.rootsuite.core.command.FeatureDef
 import com.chengji.rootsuite.core.command.FeatureRunner
 import com.chengji.rootsuite.core.command.LogBus
 import com.chengji.rootsuite.core.command.Risk
 import com.chengji.rootsuite.core.root.RootDetector
 import com.chengji.rootsuite.core.root.RootStatus
+import com.chengji.rootsuite.core.shell.ExecMode
+import com.chengji.rootsuite.core.shell.ShellEngine
 import com.chengji.rootsuite.ui.components.GlassBackdrop
 import com.chengji.rootsuite.ui.components.GlassCard
 import com.chengji.rootsuite.ui.components.LogConsole
 import com.chengji.rootsuite.ui.components.RiskBadge
 import com.chengji.rootsuite.ui.theme.LocalGlass
-import com.chengji.rootsuite.ui.theme.MonoStyle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * 功能页。点卡片后打开的全新页面。
- * 上半部分是功能说明与风险提示，底部是执行按钮 + 实时日志。
- * 真机是临时 ROOT 时会额外醒目提示安全前提。
+ * 功能页。点功能卡片后打开的全新页面。
+ *
+ * 布局：
+ *   左上角  功能名称 + 风险徽标
+ *   中上部  功能模式选择 + 启动 / 终止
+ *   中部    终端窗口（占满剩余空间）
+ *   最下面  清屏
  */
 @Composable
 fun FeatureScreen(
@@ -73,19 +76,41 @@ fun FeatureScreen(
     val tokens = LocalGlass.current
     val pal = tokens.palette
     val scope = rememberCoroutineScope()
+
     var status by remember { mutableStateOf(RootStatus()) }
     var showConfirm by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var mode by remember { mutableStateOf(feature.mode) }
+    var ptyOk by remember { mutableStateOf(true) }
+    var notice by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { status = RootDetector.detect() }
+    LaunchedEffect(Unit) {
+        status = RootDetector.detect()
+        ptyOk = ShellEngine.isPtyAvailable()
+        if (!ptyOk && mode == ExecMode.PTY) mode = ExecMode.PIPE
+    }
 
     val doRun = {
         scope.launch {
             running = true
             LogBus.clear()
-            FeatureRunner.run(feature)
+            notice = null
+            job = launch {
+                FeatureRunner.run(feature.copy(mode = mode, commands = feature.commands)) { actual ->
+                    if (actual != mode) notice = "已自动降级为「" + actual.label + "」（系统无 script）"
+                }
+                running = false
+            }
+            job?.join()
             running = false
         }
+    }
+
+    val doStop = {
+        job?.cancel()
+        running = false
+        LogBus.warn("  ■ 已终止")
     }
 
     GlassBackdrop {
@@ -93,15 +118,11 @@ fun FeatureScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp),
         ) {
-            // 顶栏
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            // ── 左上角：功能名称 ──
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
                     color = pal.surfaceHi.copy(alpha = 0.55f),
@@ -114,7 +135,7 @@ fun FeatureScreen(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(feature.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
+                    Text(feature.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
                     Text(feature.subtitle, fontSize = 11.sp, color = pal.textSecondary)
                 }
                 RiskBadge(
@@ -128,76 +149,50 @@ fun FeatureScreen(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (status.isTemporary) {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(13.dp)) {
-                            Text(
-                                "⚠ 临时 ROOT · 越狱态",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = pal.warning,
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                "当前 Bootloader 锁定、Root 非持久。执行前请确认：命令只读优先、不写分区、不改启动配置。所有操作重启后可能需重新授权。",
-                                fontSize = 11.sp,
-                                color = pal.textSecondary,
-                                lineHeight = 16.sp,
-                            )
-                        }
-                    }
-                }
+            Spacer(Modifier.height(14.dp))
 
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("将执行的命令", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.textSecondary)
-                        Spacer(Modifier.height(8.dp))
-                        feature.commands.forEach { c ->
+            // ── 中上部：模式选择 + 启动 / 终止 ──
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExecMode.entries.forEach { m ->
+                    val active = m == mode
+                    val enabled = !(m == ExecMode.PTY && !ptyOk)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = when {
+                            active -> pal.accent
+                            enabled -> pal.surfaceHi.copy(alpha = 0.5f)
+                            else -> pal.surfaceHi.copy(alpha = 0.22f)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(32.dp)
+                            .clickable(enabled = enabled && !running) { mode = m },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Text(
-                                c,
-                                style = MonoStyle,
-                                color = pal.accentAlt,
-                                modifier = Modifier.padding(vertical = 2.dp),
+                                m.label,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                color = when {
+                                    active -> pal.background
+                                    enabled -> pal.textSecondary
+                                    else -> pal.textSecondary.copy(alpha = 0.4f)
+                                },
                             )
                         }
                     }
                 }
-
-                if (feature.confirmText != null) {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(13.dp)) {
-                            Text("风险说明", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.warning)
-                            Spacer(Modifier.height(5.dp))
-                            Text(feature.confirmText, fontSize = 11.sp, color = pal.textSecondary, lineHeight = 16.sp)
-                        }
-                    }
-                }
-
-                LogConsole(height = 170.dp)
-
-                Spacer(Modifier.height(6.dp))
             }
 
-            // 底部执行条
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Spacer(Modifier.height(9.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Surface(
-                    shape = RoundedCornerShape(tokens.corner * 0.7f),
-                    color = pal.accent,
+                    shape = RoundedCornerShape(tokens.corner * 0.6f),
+                    color = if (running) pal.surfaceHi.copy(alpha = 0.45f) else pal.accent,
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .height(42.dp)
                         .clickable(enabled = !running) {
                             if (feature.confirmText != null) showConfirm = true else doRun()
                         },
@@ -206,28 +201,75 @@ fun FeatureScreen(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = pal.background, modifier = Modifier.size(19.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (running) "执行中…" else "执行",
-                            fontSize = 14.sp,
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null,
+                            tint = if (running) pal.textSecondary else pal.background,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (running) "执行中…" else "启动", fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = pal.background,
-                        )
+                            color = if (running) pal.textSecondary else pal.background)
                     }
                 }
                 Surface(
-                    shape = RoundedCornerShape(tokens.corner * 0.7f),
-                    color = pal.surfaceHi.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(tokens.corner * 0.6f),
+                    color = pal.warning.copy(alpha = if (running) 0.9f else 0.4f),
                     modifier = Modifier
-                        .size(46.dp)
-                        .clickable { LogBus.clear() },
+                        .weight(1f)
+                        .height(42.dp)
+                        .clickable(enabled = running) { doStop() },
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "清空日志", tint = pal.textSecondary, modifier = Modifier.size(18.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Stop, contentDescription = null,
+                            tint = if (running) Color.Black else pal.textSecondary,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("终止", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (running) Color.Black else pal.textSecondary)
                     }
                 }
             }
+
+            if (notice != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(notice!!, fontSize = 10.5.sp, color = pal.warning)
+            }
+
+            if (status.isTemporary) {
+                Spacer(Modifier.height(6.dp))
+                Text("⚠ 临时 ROOT · 越狱态，只读优先，重启需重新授权", fontSize = 10.5.sp, color = pal.warning)
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // ── 中部：终端 ──
+            Box(modifier = Modifier.weight(1f)) {
+                LogConsole(modifier = Modifier.fillMaxSize(), height = 0.dp)
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // ── 最下面：清屏 ──
+            Surface(
+                shape = RoundedCornerShape(tokens.corner * 0.6f),
+                color = pal.surfaceHi.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clickable { LogBus.clear() },
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "清屏", tint = pal.textSecondary, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("清屏", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = pal.textSecondary)
+                }
+            }
+            Spacer(Modifier.height(96.dp))
         }
     }
 

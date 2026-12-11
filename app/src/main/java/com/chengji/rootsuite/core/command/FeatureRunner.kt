@@ -1,6 +1,7 @@
 package com.chengji.rootsuite.core.command
 
 import com.chengji.rootsuite.core.shell.ExecRequest
+import com.chengji.rootsuite.core.shell.ExecMode
 import com.chengji.rootsuite.core.shell.ShellEngine
 import com.chengji.rootsuite.core.shell.ShellEvent
 import kotlinx.coroutines.flow.collect
@@ -11,10 +12,11 @@ import kotlinx.coroutines.flow.collect
  */
 object FeatureRunner {
 
-    suspend fun run(feature: FeatureDef) {
+    suspend fun run(feature: FeatureDef, onModeFallback: ((ExecMode) -> Unit)? = null) {
         LogBus.setRunning(true)
         LogBus.info("▶ " + feature.title + " · " + feature.risk.label)
         var ok = true
+        var lastMode = feature.mode
 
         for (cmd in feature.commands) {
             LogBus.cmd("\$ " + cmd)
@@ -27,7 +29,13 @@ object FeatureRunner {
                 )
             ).collect { ev ->
                 when (ev) {
-                    is ShellEvent.Started -> LogBus.info("  pid " + ev.pid)
+                    is ShellEvent.Started -> {
+                        LogBus.info("  pid " + ev.pid)
+                        if (ev.mode != lastMode) {
+                            lastMode = ev.mode
+                            onModeFallback?.invoke(ev.mode)
+                        }
+                    }
                     is ShellEvent.Stdout -> LogBus.out(ev.text)
                     is ShellEvent.Stderr -> {
                         LogBus.err(ev.text)
@@ -45,6 +53,7 @@ object FeatureRunner {
                         LogBus.err("  ! " + ev.message)
                         ok = false
                     }
+                    is ShellEvent.Warn -> LogBus.warn("  ⚠ " + ev.message)
                 }
             }
         }

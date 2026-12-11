@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.chengji.rootsuite.core.command.Catalog
 import com.chengji.rootsuite.core.command.FeatureDef
 import com.chengji.rootsuite.core.command.FeatureRunner
-import com.chengji.rootsuite.core.prefs.Personalization
 import com.chengji.rootsuite.core.root.BootLock
 import com.chengji.rootsuite.core.root.RootDetector
 import com.chengji.rootsuite.core.root.RootStatus
@@ -59,7 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     onOpenTab: (Tab) -> Unit,
-    personalization: Personalization,
+
 ) {
     val tokens = LocalGlass.current
     val pal = tokens.palette
