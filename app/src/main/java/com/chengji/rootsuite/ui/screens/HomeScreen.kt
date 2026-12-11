@@ -120,34 +120,16 @@ fun HomeScreen(
                 DeviceInfoCard(status)
             }
 
-            item {
-                Text(
-                    "快捷设置",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = pal.textSecondary,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+            item { SectionDivider("快捷设置") }
 
             item {
                 QuickSettingsGrid(onOpenTab = onOpenTab)
             }
 
-            item {
-                Text(
-                    "基础功能",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = pal.textSecondary,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
+            item { SectionDivider("基础功能") }
 
             item {
-                CoreFeatures(
-                    onRun = { f -> scope.launch { FeatureRunner.run(f) } },
-                )
+                CoreFeatures(onRun = { f -> scope.launch { FeatureRunner.run(f) } })
             }
 
             item { Spacer(Modifier.height(100.dp)) }
@@ -227,6 +209,45 @@ private fun PermissionMaskCard(
     }
 }
 
+/** 把 getenforce 的原始值翻成人话。 */
+private fun selinuxLabel(raw: String): String = when (raw.trim().lowercase()) {
+    "enforcing" -> "强制 Enforcing"
+    "permissive" -> "宽容 Permissive"
+    "disabled" -> "已关闭"
+    else -> raw.ifBlank { "未知" }
+}
+
+/** 分组分割线。左右两条淡线夹一个标题，间距压到最小。 */
+@Composable
+private fun SectionDivider(title: String) {
+    val pal = LocalGlass.current.palette
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(pal.textPrimary.copy(alpha = 0.10f)),
+        )
+        Text(
+            title,
+            modifier = Modifier.padding(horizontal = 10.dp),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = pal.textSecondary.copy(alpha = 0.85f),
+            letterSpacing = 0.6.sp,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(pal.textPrimary.copy(alpha = 0.10f)),
+        )
+    }
+}
+
 @Composable
 private fun DeviceInfoCard(status: RootStatus) {
     val tokens = LocalGlass.current
@@ -236,6 +257,7 @@ private fun DeviceInfoCard(status: RootStatus) {
         "内核" to status.kernelVersion,
         "架构" to status.abi,
         "Root" to status.kind.label,
+        "SE 状态" to selinuxLabel(status.selinux),
         "验证启动" to status.verifiedBoot,
     )
 

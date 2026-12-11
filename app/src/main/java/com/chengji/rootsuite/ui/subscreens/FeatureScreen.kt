@@ -1,5 +1,6 @@
 package com.chengji.rootsuite.ui.subscreens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +45,7 @@ import com.chengji.rootsuite.core.command.Catalog
 import com.chengji.rootsuite.core.command.FeatureRunner
 import com.chengji.rootsuite.core.command.LogBus
 import com.chengji.rootsuite.core.command.Risk
+import com.chengji.rootsuite.core.prefs.PrefsRepository
 import com.chengji.rootsuite.core.root.RootDetector
 import com.chengji.rootsuite.core.root.RootStatus
 import com.chengji.rootsuite.core.shell.ExecMode
@@ -85,10 +88,28 @@ fun FeatureScreen(
     var ptyOk by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
 
+    val prefs = remember { PrefsRepository(LocalContext.current.applicationContext) }
+
     LaunchedEffect(Unit) {
         status = RootDetector.detect()
         ptyOk = ShellEngine.isPtyAvailable()
-        if (!ptyOk && mode == ExecMode.PTY) mode = ExecMode.PIPE
+        // 恢复上次选择的模式，切页不丢
+        var saved: ExecMode? = null
+        prefs.personalization.collect { pv ->
+            saved = ExecMode.entries.firstOrNull { it.name == pv.featureMode }
+            break@collect
+        }
+        val restored = saved
+        mode = when {
+            restored != null && !(restored == ExecMode.PTY && !ptyOk) -> restored
+            !ptyOk && mode == ExecMode.PTY -> ExecMode.PIPE
+            else -> mode
+        }
+    }
+
+    fun pickMode(m: ExecMode) {
+        mode = m
+        scope.launch { prefs.setFeatureMode(m.name) }
     }
 
     val doRun = {
@@ -98,7 +119,10 @@ fun FeatureScreen(
             notice = null
             job = launch {
                 FeatureRunner.run(feature.copy(mode = mode, commands = feature.commands)) { actual ->
-                    if (actual != mode) notice = "已自动降级为「" + actual.label + "」（系统无 script）"
+                    if (actual != mode) {
+                        notice = "已自动降级为「" + actual.label + "」（系统无 script）"
+                        prefs.setFeatureMode(actual.name)
+                    }
                 }
                 running = false
             }
@@ -149,9 +173,8 @@ fun FeatureScreen(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
-
-            // ── 中上部：模式选择 + 启动 / 终止 ──
+            Spacer(Modifier.height(8.dp))
+            FeatureDivider("执行模式")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ExecMode.entries.forEach { m ->
                     val active = m == mode
@@ -166,7 +189,7 @@ fun FeatureScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(32.dp)
-                            .clickable(enabled = enabled && !running) { mode = m },
+                            .clickable(enabled = enabled && !running) { pickMode(m) },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
@@ -184,7 +207,7 @@ fun FeatureScreen(
                 }
             }
 
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(7.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Surface(
@@ -242,7 +265,8 @@ fun FeatureScreen(
                 Text("⚠ 临时 ROOT · 越狱态，只读优先，重启需重新授权", fontSize = 10.5.sp, color = pal.warning)
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            FeatureDivider("输出")
 
             // ── 中部：终端 ──
             Box(modifier = Modifier.weight(1f)) {
@@ -288,5 +312,25 @@ fun FeatureScreen(
                 TextButton(onClick = { showConfirm = false }) { Text("取消") }
             },
         )
+    }
+}
+
+/** 功能页分组分割线，间距收紧。 */
+@Composable
+private fun FeatureDivider(title: String) {
+    val pal = LocalGlass.current.palette
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f).height(1.dp).background(pal.textPrimary.copy(alpha = 0.10f)))
+        Text(
+            title,
+            modifier = Modifier.padding(horizontal = 9.dp),
+            fontSize = 10.5.sp,
+            color = pal.textSecondary.copy(alpha = 0.8f),
+            letterSpacing = 0.5.sp,
+        )
+        Box(modifier = Modifier.weight(1f).height(1.dp).background(pal.textPrimary.copy(alpha = 0.10f)))
     }
 }

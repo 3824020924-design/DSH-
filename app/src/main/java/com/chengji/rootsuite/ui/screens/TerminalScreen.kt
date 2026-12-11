@@ -1,5 +1,9 @@
 package com.chengji.rootsuite.ui.screens
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,13 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
@@ -39,11 +43,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.chengji.rootsuite.core.command.FeatureRunner
 import com.chengji.rootsuite.core.command.LogBus
+import com.chengji.rootsuite.core.command.ScriptKind
+import com.chengji.rootsuite.core.prefs.PrefsRepository
 import com.chengji.rootsuite.core.shell.ExecMode
 import com.chengji.rootsuite.core.shell.ExecRequest
 import com.chengji.rootsuite.core.shell.ExecUser
@@ -63,6 +71,8 @@ fun TerminalScreen() {
     val tokens = LocalGlass.current
     val pal = tokens.palette
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val prefs = remember { PrefsRepository(context.applicationContext) }
 
     var input by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(ExecMode.PTY) }
@@ -72,9 +82,48 @@ fun TerminalScreen() {
     var ptyOk by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
 
+    // 选中的脚本文件：displayName 用于显示，absolutePath 用于执行
+    var pickedName by remember { mutableStateOf("") }
+    var pickedPath by remember { mutableStateOf("") }
+    var pickedKind by remember { mutableStateOf(ScriptKind.UNKNOWN) }
+    var pickError by remember { mutableStateOf<String?>(null) }
+
+    // 启动时读回上次选的模式，切页/重进不丢
     LaunchedEffect(Unit) {
         ptyOk = ShellEngine.isPtyAvailable()
-        if (!ptyOk && mode == ExecMode.PTY) mode = ExecMode.PIPE
+        prefs.personalization.collect { pv ->
+            val saved = ExecMode.entries.firstOrNull { it.name == pv.execMode } ?: ExecMode.PTY
+            val usable = if (saved == ExecMode.PTY && !ptyOk) ExecMode.PIPE else saved
+            if (!running) mode = usable
+            break@collect
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val (name, size) = describe(context, uri)
+        val real = copyToCache(context, uri, name)
+        if (real == null) {
+            pickError = "无法读取该文件，请换一个位置再试"
+            return@rememberLauncherForActivityResult
+        }
+        val kind = ScriptKind.of(name)
+        if (kind == ScriptKind.UNKNOWN) {
+            pickError = "只认 .sh 与 .ko，当前是 " + name.substringAfterLast('.', "无后缀")
+            return@rememberLauncherForActivityResult
+        }
+        pickedName = name
+        pickedPath = real
+        pickedKind = kind
+        pickError = null
+        LogBus.info("已选择 " + kind.label + " · " + name + " (" + readableSize(size) + ")")
+    }
+
+    fun rememberMode(m: ExecMode) {
+        mode = m
+        scope.launch { prefs.setExecMode(m.name) }
     }
 
     fun submit(cmd: String) {
@@ -89,7 +138,10 @@ fun TerminalScreen() {
                 when (ev) {
                     is ShellEvent.Started -> {
                         LogBus.info("  pid " + ev.pid)
-                        if (ev.mode != mode) notice = "已自动降级为「" + ev.mode.label + "」"
+                        if (ev.mode != mode) {
+                            notice = "已自动降级为「" + ev.mode.label + "」"
+                            prefs.setExecMode(ev.mode.name)
+                        }
                     }
                     is ShellEvent.Stdout -> LogBus.out(ev.text)
                     is ShellEvent.Stderr -> LogBus.err(ev.text)
@@ -100,6 +152,33 @@ fun TerminalScreen() {
             }
             running = false
         }
+    }
+
+    fun runPicked() {
+        if (running) return
+        if (pickedPath.isBlank()) {
+            LogBus.warn("请选择文件喵喵喵")
+            LogBus.info("  ↑ 先点上方「选择文件」，支持 .sh 与 .ko")
+            return
+        }
+        running = true
+        job = scope.launch {
+            FeatureRunner.runFile(
+                path = pickedPath,
+                mode = mode,
+                onModeFallback = { m ->
+                    notice = "已自动降级为「" + m.label + "」"
+                    prefs.setExecMode(m.name)
+                },
+            )
+            running = false
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        running = false
+        LogBus.warn("  ■ 已终止")
     }
 
     if (showProcess) {
@@ -132,9 +211,48 @@ fun TerminalScreen() {
             }
             Text("子线程执行 · 零卡顿", fontSize = 11.5.sp, color = pal.textSecondary)
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            SectionDivider("脚本执行")
 
-            // 执行模式选择：横排三选一，选中高亮
+            // 文件选择：自动识别 .sh / .ko
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                clickable = true,
+                onClick = { picker.launch(arrayOf("*/*")) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = pal.accent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (pickedName.isBlank()) "选择文件" else pickedName,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (pickedName.isBlank()) FontWeight.Normal else FontWeight.Medium,
+                            color = if (pickedName.isBlank()) pal.textSecondary else pal.textPrimary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (pickedName.isBlank()) "自动识别 .sh 脚本与 .ko 模块"
+                            else pickedKind.label + " · 已就绪",
+                            fontSize = 10.sp,
+                            color = if (pickedKind == ScriptKind.MODULE) pal.warning else pal.textSecondary,
+                        )
+                    }
+                }
+            }
+
+            if (pickError != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(pickError!!, fontSize = 10.5.sp, color = pal.danger)
+            }
+
+            Spacer(Modifier.height(9.dp))
+
+            // 执行模式：三选一，选中记进 DataStore
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExecMode.entries.forEach { m ->
                     val active = m == mode
@@ -149,7 +267,7 @@ fun TerminalScreen() {
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .clickable(enabled = enabled && !running) { mode = m },
+                            .clickable(enabled = enabled && !running) { rememberMode(m) },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
@@ -167,18 +285,73 @@ fun TerminalScreen() {
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
-            Box(modifier = Modifier.weight(1f)) {
-                LogConsole(
-                    modifier = Modifier.fillMaxSize(),
-                    height = 0.dp,
-                )
+            // 执行 / 终止 并排
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (running) pal.surfaceHi.copy(alpha = 0.45f) else pal.accent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clickable(enabled = !running) { runPicked() },
+                ) {
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.PlayArrow, contentDescription = null,
+                            tint = if (running) pal.textSecondary.copy(alpha = 0.5f) else pal.background,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "执行",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (running) pal.textSecondary.copy(alpha = 0.5f) else pal.background,
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (running) pal.danger.copy(alpha = 0.9f) else pal.surfaceHi.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clickable { stop() },
+                ) {
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Stop, contentDescription = null,
+                            tint = if (running) Color.Black else pal.textSecondary.copy(alpha = 0.5f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "终止",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (running) Color.Black else pal.textSecondary.copy(alpha = 0.5f),
+                        )
+                    }
+                }
             }
 
-            Spacer(Modifier.height(10.dp))
+            if (notice != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(notice!!, fontSize = 10.5.sp, color = pal.warning)
+            }
 
-            // 输入区
+            Spacer(Modifier.height(9.dp))
+            SectionDivider("输出")
+
+            Box(modifier = Modifier.weight(1f)) {
+                LogConsole(modifier = Modifier.fillMaxSize(), height = 0.dp)
+            }
+
+            Spacer(Modifier.height(9.dp))
+            SectionDivider("手动输入")
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -209,7 +382,7 @@ fun TerminalScreen() {
                 )
                 Surface(
                     shape = CircleShape,
-                    color = if (running) pal.danger else pal.accent,
+                    color = if (running) pal.surfaceHi.copy(alpha = 0.45f) else pal.accent,
                     modifier = Modifier
                         .size(46.dp)
                         .clickable(enabled = !running) {
@@ -219,38 +392,17 @@ fun TerminalScreen() {
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            if (running) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = pal.background,
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = "发送",
+                            tint = if (running) pal.textSecondary.copy(alpha = 0.5f) else pal.background,
                             modifier = Modifier.size(20.dp),
                         )
                     }
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = pal.warning.copy(alpha = 0.85f),
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clickable {
-                            job?.cancel()
-                            running = false
-                            LogBus.warn("  ■ 已终止")
-                        },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Stop, contentDescription = "终止", tint = Color.Black, modifier = Modifier.size(17.dp))
-                    }
-                }
             }
 
-            if (notice != null) {
-                Spacer(Modifier.height(5.dp))
-                Text(notice!!, fontSize = 10.5.sp, color = pal.warning)
-            }
+            Spacer(Modifier.height(9.dp))
 
-            Spacer(Modifier.height(10.dp))
-
-            // 清屏
             Surface(
                 shape = RoundedCornerShape(50),
                 color = pal.surfaceHi.copy(alpha = 0.55f),
@@ -259,26 +411,22 @@ fun TerminalScreen() {
                     .height(38.dp)
                     .clickable { LogBus.clear() },
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Delete, contentDescription = "清屏", tint = pal.textSecondary, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("清屏", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = pal.textSecondary)
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(9.dp))
 
-            // 进程检测入口
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 clickable = true,
                 onClick = { showProcess = true },
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("进程检测", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = pal.textPrimary)
@@ -289,4 +437,64 @@ fun TerminalScreen() {
             Spacer(Modifier.height(96.dp))
         }
     }
+}
+
+/** 分组分割线，间距压紧。 */
+@Composable
+private fun SectionDivider(title: String) {
+    val pal = LocalGlass.current.palette
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.weight(1f).height(1.dp).background(pal.textPrimary.copy(alpha = 0.10f)))
+        Text(
+            title,
+            modifier = Modifier.padding(horizontal = 9.dp),
+            fontSize = 10.5.sp,
+            color = pal.textSecondary.copy(alpha = 0.8f),
+            letterSpacing = 0.5.sp,
+        )
+        Box(modifier = Modifier.weight(1f).height(1.dp).background(pal.textPrimary.copy(alpha = 0.10f)))
+    }
+}
+
+/** 取文件名与大小。 */
+private fun describe(context: android.content.Context, uri: Uri): Pair<String, Long> {
+    var name = uri.lastPathSegment ?: "unknown"
+    var size = 0L
+    try {
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val si = c.getColumnIndex(OpenableColumns.SIZE)
+            if (c.moveToFirst()) {
+                if (ni >= 0) name = c.getString(ni) ?: name
+                if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+            }
+        }
+    } catch (_: Exception) {
+    }
+    return name to size
+}
+
+/**
+ * 把选中的文件复制到应用私有目录再执行。
+ * 直接用 SAF 的 content:// 路径 root shell 读不到，必须先落到 real path。
+ */
+private fun copyToCache(context: android.content.Context, uri: Uri, name: String): String? = try {
+    val dir = java.io.File(context.cacheDir, "picked").apply { mkdirs() }
+    val dst = java.io.File(dir, name)
+    context.contentResolver.openInputStream(uri)?.use { ins ->
+        dst.outputStream().use { out -> ins.copyTo(out) }
+    }
+    dst.absolutePath
+} catch (_: Exception) {
+    null
+}
+
+private fun readableSize(bytes: Long): String = when {
+    bytes <= 0L -> "大小未知"
+    bytes < 1024 -> bytes.toString() + " B"
+    bytes < 1024 * 1024 -> (bytes / 1024) .toString() + " KB"
+    else -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
 }

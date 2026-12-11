@@ -1,8 +1,12 @@
 package com.chengji.rootsuite.ui.nav
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,12 +64,30 @@ enum class Tab(val label: String, val icon: ImageVector) {
 fun RootSuiteNav() {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
 
+    val tokens = LocalGlass.current
+    val duration = tokens.navDuration
+    val motion = tokens.motion
+
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
-                fadeIn(androidx.compose.animation.core.tween(180)) togetherWith
-                    fadeOut(androidx.compose.animation.core.tween(140))
+                if (!motion || duration <= 0) {
+                    // 关掉动画直接切换，不做任何过渡
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    // 方向跟随标签顺序：往右切从左进，往左切从右进
+                    val forward = targetState.ordinal > initialState.ordinal
+                    val shift = if (forward) 1 else -1
+                    (
+                        slideInHorizontally(tween(duration)) { full -> full / 12 * shift } +
+                            fadeIn(tween(duration)) +
+                            scaleIn(tween(duration), initialScale = 0.985f)
+                        ) togetherWith (
+                        slideOutHorizontally(tween(duration)) { full -> -full / 12 * shift } +
+                            fadeOut(tween(duration))
+                        )
+                }
             },
             label = "tab_content",
         ) { current ->

@@ -152,3 +152,13 @@ fun AboutScreen(onBack: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun BulletText(text: String) {
+    val pal = LocalGlass.current.palette
+    Row(modifier = Modifier.padding(vertical = 3.dp)) {
+        Text("·", fontSize = 12.5.sp, color = pal.accent)
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = 12.sp, color = pal.textSecondary, lineHeight = 17.sp)
+    }
+}

@@ -22,6 +22,8 @@ data class GlassTokens(
     val bgType: String = "gradient",
     val bgImagePath: String = "",
     val bgDim: Float = 0.45f,
+    /** 页面切换动画时长，毫秒 */
+    val navDuration: Int = 220,
 )
 
 val LocalGlass = staticCompositionLocalOf {
@@ -45,6 +47,7 @@ fun tokensOf(p: Personalization): GlassTokens = GlassTokens(
     bgType = p.bgType,
     bgImagePath = p.bgImagePath,
     bgDim = p.bgDim,
+    navDuration = p.navDuration,
 )
 
 @Composable

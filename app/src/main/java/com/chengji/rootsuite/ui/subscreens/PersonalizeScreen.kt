@@ -229,19 +229,46 @@ fun PersonalizeScreen(onBack: () -> Unit) {
                 }
 
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(15.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("动效", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
-                            Text("关闭可进一步降低开销", fontSize = 10.5.sp, color = pal.textSecondary)
+                    Column(modifier = Modifier.padding(15.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("页面过渡动画", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                                Text("关闭后切页直接跳转，不做淡入滑动", fontSize = 10.5.sp, color = pal.textSecondary)
+                            }
+                            Switch(
+                                checked = current.motionEnabled,
+                                onCheckedChange = { v -> apply { it.copy(motionEnabled = v) } },
+                                colors = SwitchDefaults.colors(checkedThumbColor = pal.accent),
+                            )
                         }
-                        Switch(
-                            checked = current.motionEnabled,
-                            onCheckedChange = { v -> apply { it.copy(motionEnabled = v) } },
-                            colors = SwitchDefaults.colors(checkedThumbColor = pal.accent),
-                        )
+
+                        if (current.motionEnabled) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("过渡快慢", fontSize = 12.5.sp, color = pal.textPrimary)
+                                Spacer(Modifier.weight(1f))
+                                Text(current.navDuration.toString() + " ms", fontSize = 11.sp, color = pal.accent)
+                            }
+                            Slider(
+                                value = current.navDuration.toFloat(),
+                                onValueChange = { v -> apply { it.copy(navDuration = v.toInt()) } },
+                                valueRange = 80f..600f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = pal.accent,
+                                    activeTrackColor = pal.accent,
+                                    inactiveTrackColor = pal.textPrimary.copy(alpha = 0.10f),
+                                ),
+                            )
+                            Text(
+                                when {
+                                    current.navDuration <= 120 -> "极快"
+                                    current.navDuration <= 220 -> "轻快"
+                                    current.navDuration <= 360 -> "柔和"
+                                    else -> "缓慢"
+                                },
+                                fontSize = 10.sp, color = pal.textSecondary,
+                            )
+                        }
                     }
                 }
 

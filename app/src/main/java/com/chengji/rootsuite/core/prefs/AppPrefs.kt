@@ -29,6 +29,12 @@ data class Personalization(
     val bgImagePath: String = "",
     /** 背景遮罩浓度 0~1，越大越压暗，保证前景可读 */
     val bgDim: Float = 0.45f,
+    /** 终端上次选择的执行模式（PTY/PIPESO/PIPE），切页不丢 */
+    val execMode: String = "PTY",
+    /** 终端上次选择的模式，供功能页沿用 */
+    val featureMode: String = "PTY",
+    /** 页面切换动画时长（毫秒） */
+    val navDuration: Int = 220,
 )
 
 class PrefsRepository(private val context: Context) {
@@ -44,6 +50,9 @@ class PrefsRepository(private val context: Context) {
         val BG_TYPE = stringPreferencesKey("p_bg_type")
         val BG_IMAGE = stringPreferencesKey("p_bg_image")
         val BG_DIM = floatPreferencesKey("p_bg_dim")
+        val EXEC_MODE = stringPreferencesKey("p_exec_mode")
+        val FEATURE_MODE = stringPreferencesKey("p_feature_mode")
+        val NAV_DURATION = intPreferencesKey("p_nav_duration")
         val CONFIRM_DESTRUCTIVE = booleanPreferencesKey("p_confirm_destructive")
         val LOG_LINES = intPreferencesKey("p_log_lines")
         val DISCLAIMER_ACCEPTED = booleanPreferencesKey("p_disclaimer_accepted")
@@ -71,6 +80,9 @@ class PrefsRepository(private val context: Context) {
         bgType = this[Keys.BG_TYPE] ?: "gradient",
         bgImagePath = this[Keys.BG_IMAGE] ?: "",
         bgDim = this[Keys.BG_DIM] ?: 0.45f,
+        execMode = this[Keys.EXEC_MODE] ?: "PTY",
+        featureMode = this[Keys.FEATURE_MODE] ?: "PTY",
+        navDuration = this[Keys.NAV_DURATION] ?: 220,
     )
 
     suspend fun updatePersonalization(block: (Personalization) -> Personalization) {
@@ -86,7 +98,23 @@ class PrefsRepository(private val context: Context) {
             p[Keys.BG_TYPE] = next.bgType
             p[Keys.BG_IMAGE] = next.bgImagePath
             p[Keys.BG_DIM] = next.bgDim
+            p[Keys.EXEC_MODE] = next.execMode
+            p[Keys.FEATURE_MODE] = next.featureMode
+            p[Keys.NAV_DURATION] = next.navDuration
         }
+    }
+
+    /** 只写模式，不走整块 Personalization 更新，避免频繁写盘。 */
+    suspend fun setExecMode(mode: String) {
+        context.dataStore.edit { it[Keys.EXEC_MODE] = mode }
+    }
+
+    suspend fun setFeatureMode(mode: String) {
+        context.dataStore.edit { it[Keys.FEATURE_MODE] = mode }
+    }
+
+    suspend fun setNavDuration(v: Int) {
+        context.dataStore.edit { it[Keys.NAV_DURATION] = v }
     }
 
     suspend fun setConfirmDestructive(v: Boolean) {
