@@ -44,6 +44,8 @@ import com.chengji.rootsuite.core.prefs.Personalization
 import com.chengji.rootsuite.ui.components.GlassBackdrop
 import com.chengji.rootsuite.ui.components.GlassCard
 import com.chengji.rootsuite.ui.components.RiskBadge
+import com.chengji.rootsuite.ui.nav.NavAnim
+import com.chengji.rootsuite.ui.nav.NavSpeed
 import com.chengji.rootsuite.ui.theme.AllThemes
 import com.chengji.rootsuite.ui.theme.LocalGlass
 import com.chengji.rootsuite.ui.theme.themeById
@@ -228,12 +230,13 @@ fun PersonalizeScreen(onBack: () -> Unit) {
                     apply { it.copy(cardOpacity = v) }
                 }
 
+                // 页面过渡：动画类型 + 快慢，全部卡片选择
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(15.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("页面过渡动画", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
-                                Text("关闭后切页直接跳转，不做淡入滑动", fontSize = 10.5.sp, color = pal.textSecondary)
+                                Text("关闭后切页直接跳转", fontSize = 10.5.sp, color = pal.textSecondary)
                             }
                             Switch(
                                 checked = current.motionEnabled,
@@ -243,31 +246,94 @@ fun PersonalizeScreen(onBack: () -> Unit) {
                         }
 
                         if (current.motionEnabled) {
-                            Spacer(Modifier.height(6.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("过渡快慢", fontSize = 12.5.sp, color = pal.textPrimary)
-                                Spacer(Modifier.weight(1f))
-                                Text(current.navDuration.toString() + " ms", fontSize = 11.sp, color = pal.accent)
+                            Spacer(Modifier.height(12.dp))
+                            Text("动画样式", fontSize = 11.5.sp, color = pal.textSecondary)
+                            Spacer(Modifier.height(7.dp))
+
+                            // 三列卡片网格
+                            NavAnim.entries.chunked(3).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { a ->
+                                        val on = a.id == current.navAnim
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (on) pal.accent.copy(alpha = 0.16f) else pal.surfaceHi.copy(alpha = 0.4f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(52.dp)
+                                                .clickable { apply { it.copy(navAnim = a.id) } },
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(6.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                            ) {
+                                                Text(
+                                                    a.label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (on) pal.accent else pal.textSecondary,
+                                                )
+                                                Spacer(Modifier.height(3.dp))
+                                                Text(
+                                                    when (a) {
+                                                        NavAnim.NONE -> "直接切换"
+                                                        NavAnim.FADE -> "淡入淡出"
+                                                        NavAnim.SLIDE -> "左右推进"
+                                                        NavAnim.SCALE -> "由小放大"
+                                                        NavAnim.DEPTH -> "由远及近"
+                                                    },
+                                                    fontSize = 8.5.sp,
+                                                    color = pal.textSecondary.copy(alpha = 0.75f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    // 补齐空位，避免最后一行卡片被拉宽
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                                Spacer(Modifier.height(8.dp))
                             }
-                            Slider(
-                                value = current.navDuration.toFloat(),
-                                onValueChange = { v -> apply { it.copy(navDuration = v.toInt()) } },
-                                valueRange = 80f..600f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = pal.accent,
-                                    activeTrackColor = pal.accent,
-                                    inactiveTrackColor = pal.textPrimary.copy(alpha = 0.10f),
-                                ),
-                            )
-                            Text(
-                                when {
-                                    current.navDuration <= 120 -> "极快"
-                                    current.navDuration <= 220 -> "轻快"
-                                    current.navDuration <= 360 -> "柔和"
-                                    else -> "缓慢"
-                                },
-                                fontSize = 10.sp, color = pal.textSecondary,
-                            )
+
+                            Spacer(Modifier.height(4.dp))
+                            Text("过渡快慢", fontSize = 11.5.sp, color = pal.textSecondary)
+                            Spacer(Modifier.height(7.dp))
+
+                            // 七档速度，四列两行
+                            NavSpeed.entries.chunked(4).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { sp ->
+                                        val on = sp.ms == current.navDuration
+                                        Surface(
+                                            shape = RoundedCornerShape(11.dp),
+                                            color = if (on) pal.accent.copy(alpha = 0.16f) else pal.surfaceHi.copy(alpha = 0.4f),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(44.dp)
+                                                .clickable { apply { it.copy(navDuration = sp.ms) } },
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                            ) {
+                                                Text(
+                                                    sp.label,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (on) pal.accent else pal.textSecondary,
+                                                )
+                                                Text(
+                                                    sp.hint,
+                                                    fontSize = 8.5.sp,
+                                                    color = pal.textSecondary.copy(alpha = 0.7f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
                         }
                     }
                 }

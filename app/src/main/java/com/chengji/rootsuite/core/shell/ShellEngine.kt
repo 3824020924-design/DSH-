@@ -27,6 +27,9 @@ object ShellEngine {
     private const val MAX_RUNTIME_SEC = 300L
     private const val SENTINEL = "__RS_EXIT__"
 
+    /** 伪终端标记：表示走自带的 /dev/ptmx，而不是外部 script 命令。 */
+    private const val NATIVE_PTY = "@native"
+
     /** 伪终端包装器探测结果缓存：null 表示还没探过。 */
     @Volatile
     private var ptyWrapper: String? = null
@@ -52,7 +55,14 @@ object ShellEngine {
         synchronized(this) {
             if (ptyChecked) return ptyWrapper
 
-            // 1. 先看 PATH 里有没有原生 script（少数 ROM 带 util-linux）
+            // 0. 优先用自带的原生 PTY（/dev/ptmx），完全不依赖系统命令
+            if (PtyNative.available) {
+                ptyWrapper = NATIVE_PTY
+                ptyChecked = true
+                return NATIVE_PTY
+            }
+
+            // 1. 再看 PATH 里有没有原生 script（少数 ROM 带 util-linux）
             val native = which("script")
             if (native != null && supportsGnuScript(native)) {
                 ptyWrapper = native
@@ -121,6 +131,8 @@ object ShellEngine {
                     trySend(ShellEvent.Warn("系统无 script 命令，已自动降级为管道模式"))
                     usedMode = ExecMode.PIPE
                     builder.command(shellBin, "-c", req.command)
+                } else if (wrapper == NATIVE_PTY) {
+                    return@callbackFlow executeNativePty(req, this)
                 } else {
                     val shellCmd = buildPtyCommand(wrapper, req.command)
                     builder.command(shellBin, "-c", shellCmd)
@@ -203,6 +215,128 @@ object ShellEngine {
             process.destroyForcibly()
         }
     }.flowOn(Dispatchers.IO)
+
+    /**
+     * 原生伪终端执行。
+     *
+     * 做法：JNI 打开 /dev/ptmx 拿到主端 fd 与从设备路径，
+     * 然后起一个 shell，让它的 stdin/stdout/stderr 全部指到那个从设备，
+     * 主端 fd 这边用 FileInputStream / FileOutputStream 读写。
+     *
+     * 这样出来的就是真 TTY：isatty() 为真，窗口大小可设，行缓冲正常。
+     * 不依赖系统有没有 script，也不需要 LD_PRELOAD 造假。
+     */
+    private fun executeNativePty(req: ExecRequest, scope: kotlinx.coroutines.channels.ProducerScope<ShellEvent>) {
+        val nameBuf = ByteArray(256)
+        val masterFd = PtyNative.openPty(nameBuf)
+        if (masterFd < 0) {
+            // 打不开就退回管道，不让用户卡死
+            scope.trySend(ShellEvent.Warn("伪终端设备打开失败，已降级为管道模式"))
+            executePlain(req, scope)
+            return
+        }
+
+        val ptsPath = String(nameBuf.copyOf(256), Charsets.UTF_8).trimEnd(' ')
+        PtyNative.setWindowSize(masterFd, 120, 40)
+        PtyNative.setRawMode(masterFd)
+
+        val shellBin = if (req.user == ExecUser.ROOT) "su" else "sh"
+        val q = "'" + req.command.replace("'", "'\\''") + "'"
+
+        // su -c 会另起进程；把整条命令的 stdio 都转到从设备上
+        val full = "exec " + shellBin + " -c " + q + " <" + ptsPath + " >" + ptsPath + " 2>&1"
+
+        val process = try {
+            ProcessBuilder("sh", "-c", full).redirectErrorStream(false).start()
+        } catch (e: Exception) {
+            PtyNative.closeFd(masterFd)
+            scope.trySend(ShellEvent.Failed(e.message ?: "启动失败"))
+            scope.close()
+            return
+        }
+
+        scope.trySend(ShellEvent.Started(safePid(process), ExecMode.PTY))
+
+        val cancelled = AtomicBoolean(false)
+        val masterIn = java.io.FileInputStream(masterFd)
+        val masterOut = java.io.FileOutputStream(masterFd)
+
+        val reader = Thread {
+            val buf = ByteArray(4096)
+            try {
+                while (!cancelled.get()) {
+                    val n = masterIn.read(buf)
+                    if (n < 0) break
+                    if (n > 0) {
+                        val text = String(buf, 0, n, Charsets.UTF_8)
+                        // 按行切，保留换行语义
+                        text.split('
+').forEachIndexed { i, line ->
+                            if (i == text.count { it == '
+' }) return@forEachIndexed
+                            scope.trySend(ShellEvent.Stdout(line.trimEnd('')))
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                try { masterIn.close() } catch (_: Exception) {}
+            }
+        }.apply { isDaemon = true }
+        reader.start()
+
+        val waiter = Thread {
+            try {
+                val done = process.waitFor(MAX_RUNTIME_SEC, TimeUnit.SECONDS)
+                if (!done) {
+                    process.destroyForcibly()
+                    scope.trySend(ShellEvent.Failed("执行超时 " + MAX_RUNTIME_SEC + "s，已强制终止"))
+                    scope.trySend(ShellEvent.Exited(-9))
+                    return@Thread
+                }
+                Thread.sleep(120)
+                scope.trySend(ShellEvent.Exited(process.exitValue()))
+            } catch (e: Exception) {
+                scope.trySend(ShellEvent.Failed(e.message ?: "执行异常"))
+            } finally {
+                cancelled.set(true)
+                try { masterOut.close() } catch (_: Exception) {}
+                PtyNative.closeFd(masterFd)
+                scope.close()
+            }
+        }.apply { isDaemon = true }
+        waiter.start()
+    }
+
+    /** 纯管道执行，供原生 PTY 失败时兜底。 */
+    private fun executePlain(req: ExecRequest, scope: kotlinx.coroutines.channels.ProducerScope<ShellEvent>) {
+        val shellBin = if (req.user == ExecUser.ROOT) "su" else "sh"
+        val process = try {
+            ProcessBuilder(shellBin, "-c", req.command).redirectErrorStream(true).start()
+        } catch (e: Exception) {
+            scope.trySend(ShellEvent.Failed(e.message ?: "启动失败"))
+            scope.close()
+            return
+        }
+        scope.trySend(ShellEvent.Started(safePid(process), ExecMode.PIPE))
+        val cancelled = AtomicBoolean(false)
+        val outThread = Thread {
+            pump(process.inputStream.bufferedReader(), cancelled) { scope.trySend(ShellEvent.Stdout(it)) }
+        }.apply { isDaemon = true }
+        outThread.start()
+        val waiter = Thread {
+            try {
+                process.waitFor(MAX_RUNTIME_SEC, TimeUnit.SECONDS)
+                outThread.join(300)
+                scope.trySend(ShellEvent.Exited(process.exitValue()))
+            } catch (e: Exception) {
+                scope.trySend(ShellEvent.Failed(e.message ?: "执行异常"))
+            } finally {
+                scope.close()
+            }
+        }.apply { isDaemon = true }
+        waiter.start()
+    }
 
     /**
      * 组装伪终端命令。用 -qfc（busybox 兼容），并在尾部追加哨兵回收退出码。

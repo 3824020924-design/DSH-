@@ -35,6 +35,8 @@ data class Personalization(
     val featureMode: String = "PTY",
     /** 页面切换动画时长（毫秒） */
     val navDuration: Int = 220,
+    /** 页面切换动画类型：fade / slide / scale / depth / shared / none */
+    val navAnim: String = "slide",
 )
 
 class PrefsRepository(private val context: Context) {
@@ -53,6 +55,7 @@ class PrefsRepository(private val context: Context) {
         val EXEC_MODE = stringPreferencesKey("p_exec_mode")
         val FEATURE_MODE = stringPreferencesKey("p_feature_mode")
         val NAV_DURATION = intPreferencesKey("p_nav_duration")
+        val NAV_ANIM = stringPreferencesKey("p_nav_anim")
         val CONFIRM_DESTRUCTIVE = booleanPreferencesKey("p_confirm_destructive")
         val LOG_LINES = intPreferencesKey("p_log_lines")
         val DISCLAIMER_ACCEPTED = booleanPreferencesKey("p_disclaimer_accepted")
@@ -83,6 +86,7 @@ class PrefsRepository(private val context: Context) {
         execMode = this[Keys.EXEC_MODE] ?: "PTY",
         featureMode = this[Keys.FEATURE_MODE] ?: "PTY",
         navDuration = this[Keys.NAV_DURATION] ?: 220,
+        navAnim = this[Keys.NAV_ANIM] ?: "slide",
     )
 
     suspend fun updatePersonalization(block: (Personalization) -> Personalization) {
@@ -101,6 +105,7 @@ class PrefsRepository(private val context: Context) {
             p[Keys.EXEC_MODE] = next.execMode
             p[Keys.FEATURE_MODE] = next.featureMode
             p[Keys.NAV_DURATION] = next.navDuration
+            p[Keys.NAV_ANIM] = next.navAnim
         }
     }
 

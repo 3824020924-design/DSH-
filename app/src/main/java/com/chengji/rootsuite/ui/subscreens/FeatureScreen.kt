@@ -261,7 +261,13 @@ fun FeatureScreen(
 
             if (status.isTemporary) {
                 Spacer(Modifier.height(6.dp))
-                Text("⚠ 临时 ROOT · 越狱态，只读优先，重启需重新授权", fontSize = 10.5.sp, color = pal.warning)
+                Text(
+                    "⚠ 越狱态（BL 锁定）：建议只读优先。写操作重启后不保留，" +
+                        "失败可能无法回退；本页面的功能本身不写系统分区。",
+                    fontSize = 10.5.sp,
+                    color = pal.warning,
+                    lineHeight = 15.sp,
+                )
             }
 
             Spacer(Modifier.height(8.dp))

@@ -120,15 +120,29 @@ object FeatureRunner {
     }
 }
 
-/** 可执行文件的类型判定。只看后缀，不做内容嗅探，避免误判。 */
-enum class ScriptKind(val label: String, val suffix: String) {
-    SHELL("Shell 脚本", ".sh"),
-    MODULE("内核模块", ".ko"),
-    UNKNOWN("未知类型", "");
+/**
+ * 可执行文件类型判定。
+ *
+ * 优先嗅探文件头，而不是看后缀 —— 用户导入的二进制经常没有后缀，
+ * 只看后缀会把真正的 ELF 判成"未知"然后拒绝执行。
+ *
+ *   1. 前 4 字节 \x7fELF  → 原生二进制，直接执行
+ *   2. 前 2 字节 #!       → 脚本，交给对应解释器
+ *   3. 后缀 .ko           → 内核模块，insmod
+ *   4. 后缀 .sh           → 无 shebang 的 shell 脚本
+ */
+enum class ScriptKind(val label: String) {
+    BINARY("原生二进制"),
+    SHELL("Shell 脚本"),
+    MODULE("内核模块"),
+    UNKNOWN("未知文件");
 
     fun buildCommand(path: String): String {
         val q = quote(path)
         return when (this) {
+            // 二进制：补执行位再跑。SELinux 上下文一并修正，否则 root 也会被拦。
+            BINARY -> "chmod 755 " + q + " 2>/dev/null; " +
+                "(restorecon " + q + " 2>/dev/null || true); " + q
             SHELL -> "chmod 700 " + q + " 2>/dev/null; sh " + q
             MODULE -> "insmod " + q
             UNKNOWN -> "sh " + q
@@ -138,11 +152,35 @@ enum class ScriptKind(val label: String, val suffix: String) {
     private fun quote(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
     companion object {
-        fun of(path: String): ScriptKind {
-            val lower = path.lowercase()
+        fun of(path: String): ScriptKind = of(java.io.File(path))
+
+        /** 读文件头做判定，读不到就退回后缀。 */
+        fun of(file: java.io.File): ScriptKind {
+            val head = try {
+                file.inputStream().use { ins ->
+                    val buf = ByteArray(4)
+                    val n = ins.read(buf)
+                    if (n >= 2) buf.copyOf(n) else ByteArray(0)
+                }
+            } catch (_: Exception) {
+                ByteArray(0)
+            }
+
+            // ELF 魔数：7F 45 4C 46
+            if (head.size >= 4 &&
+                head[0] == 0x7F.toByte() && head[1] == 'E'.code.toByte() &&
+                head[2] == 'L'.code.toByte() && head[3] == 'F'.code.toByte()
+            ) return BINARY
+
+            // shebang：#!
+            if (head.size >= 2 && head[0] == '#'.code.toByte() && head[1] == '!'.code.toByte()) {
+                return SHELL
+            }
+
+            val lower = file.name.lowercase()
             return when {
-                lower.endsWith(".sh") -> SHELL
                 lower.endsWith(".ko") -> MODULE
+                lower.endsWith(".sh") -> SHELL
                 else -> UNKNOWN
             }
         }

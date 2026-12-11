@@ -17,6 +17,19 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-O2")
+            }
+        }
+    }
+
+    // 伪终端原生模块：直接开 /dev/ptmx，不依赖系统 script 命令
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {

@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +37,7 @@ class MainActivity : ComponentActivity() {
 
 /**
  * 启动闸门。顺序：
- *   1. 免责协议未同意 → 先弹全屏协议，必须点同意（不可返回 / 点外部关闭）
+ *   1. 免责协议未同意 → 先弹协议，必须点同意（不可返回 / 点外部关闭）
  *   2. 公告每次启动都弹，点我知道了关掉
  *   3. 两者都过 → 进主界面
  */

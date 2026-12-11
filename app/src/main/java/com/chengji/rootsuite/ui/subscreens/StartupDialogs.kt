@@ -57,12 +57,12 @@ fun UpdateNoticeDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.size(48.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("极", fontSize = 24.sp, fontWeight = FontWeight.Black, color = pal.accent)
+                            Text("Y", fontSize = 24.sp, fontWeight = FontWeight.Black, color = pal.accent)
                         }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("CHENGJI · LIVE UPDATE", fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
+                        Text("YX · LIVE UPDATE", fontSize = 9.5.sp, fontWeight = FontWeight.Bold,
                             color = pal.accent, letterSpacing = 1.2.sp)
                         Spacer(Modifier.height(3.dp))
                         Text("在线公告", fontSize = 21.sp, fontWeight = FontWeight.Black, color = pal.textPrimary)
@@ -79,21 +79,20 @@ fun UpdateNoticeDialog(onDismiss: () -> Unit) {
                 ) {
                     Text("最新动态", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = pal.accent)
                     Spacer(Modifier.height(8.dp))
-                    NoticeLine("v1.0.0 · 版本号不变，内部构建号 +1，纪律性修补轮")
-                    NoticeLine("重点修复：伪终端模式因系统无 script 命令而全部报 127 的问题")
-                    NoticeLine("伪终端自动探测 busybox 的 script，探测不到自动降级为管道模式并提示")
-                    NoticeLine("退出码改为哨兵回传，不再出现「命令成功却显示 127」")
-                    NoticeLine("功能页重排：左上功能名 / 中上模式与启停 / 中部终端 / 底部清屏")
-                    NoticeLine("终端页新增清屏按钮，模式不可用时置灰")
-                    NoticeLine("个性化新增自定义背景图与遮罩浓度")
-                    NoticeLine("更新日志卡片收起时显示「新增 X · 修复 Y · 优化 Z」")
-                    NoticeLine("首次启动弹出完整免责协议，仅一次")
+                    NoticeLine("伪终端已修好，不再一执行就报错退出")
+                    NoticeLine("执行成功的命令不会再显示成失败")
+                    NoticeLine("终端支持自己选文件跑，二进制、脚本、内核模块都能认")
+                    NoticeLine("执行模式和所选文件会记住，切页回来还在")
+                    NoticeLine("函数页面改成独立窗口，执行结果当场就能看到")
+                    NoticeLine("主页新增 SELinux 状态，强制还是宽容自动识别")
+                    NoticeLine("切页动画可自己挑，快慢也能调")
+                    NoticeLine("背景支持换成自己的图片，四套配色都调淡了")
                 }
 
                 Spacer(Modifier.height(18.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("在线同步 · CHENGJI SUPPORT", fontSize = 9.5.sp, color = pal.textSecondary)
+                    Text("在线同步 · YX SUPPORT", fontSize = 9.5.sp, color = pal.textSecondary)
                     Spacer(Modifier.weight(1f))
                     Surface(
                         shape = RoundedCornerShape(50),

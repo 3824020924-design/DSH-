@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -72,21 +73,29 @@ fun RootSuiteNav() {
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
-                if (!motion || duration <= 0) {
-                    // 关掉动画直接切换，不做任何过渡
-                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                } else {
-                    // 方向跟随标签顺序：往右切从左进，往左切从右进
-                    val forward = targetState.ordinal > initialState.ordinal
-                    val shift = if (forward) 1 else -1
-                    (
-                        slideInHorizontally(tween(duration)) { full -> full / 12 * shift } +
-                            fadeIn(tween(duration)) +
-                            scaleIn(tween(duration), initialScale = 0.985f)
-                        ) togetherWith (
-                        slideOutHorizontally(tween(duration)) { full -> -full / 12 * shift } +
-                            fadeOut(tween(duration))
-                        )
+                val d = tokens.navDuration
+                val forward = targetState.ordinal > initialState.ordinal
+                val shift = if (forward) 1 else -1
+                when {
+                    tokens.navAnim == "none" || d <= 0 ->
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+
+                    tokens.navAnim == "fade" ->
+                        fadeIn(tween(d)) togetherWith fadeOut(tween(d))
+
+                    tokens.navAnim == "scale" ->
+                        (fadeIn(tween(d)) + scaleIn(tween(d), initialScale = 0.90f)) togetherWith
+                            (fadeOut(tween(d)) + scaleOut(tween(d), targetScale = 1.06f))
+
+                    tokens.navAnim == "depth" ->
+                        (fadeIn(tween(d)) + scaleIn(tween(d), initialScale = 1.08f)) togetherWith
+                            (fadeOut(tween(d)) + scaleOut(tween(d), targetScale = 0.92f))
+
+                    else -> // slide
+                        (slideInHorizontally(tween(d)) { full -> full / 9 * shift } +
+                            fadeIn(tween(d))) togetherWith
+                            (slideOutHorizontally(tween(d)) { full -> -full / 9 * shift } +
+                                fadeOut(tween(d)))
                 }
             },
             label = "tab_content",

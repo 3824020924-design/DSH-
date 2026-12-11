@@ -107,15 +107,14 @@ fun TerminalScreen() {
             pickError = "无法读取该文件，请换一个位置再试"
             return@rememberLauncherForActivityResult
         }
-        val kind = ScriptKind.of(name)
-        if (kind == ScriptKind.UNKNOWN) {
-            pickError = "只认 .sh 与 .ko，当前是 " + name.substringAfterLast('.', "无后缀")
-            return@rememberLauncherForActivityResult
-        }
+        // 内容嗅探：ELF / shebang / .ko / .sh，用户导入的无后缀二进制也能认出来
+        val kind = ScriptKind.of(java.io.File(real))
         pickedName = name
         pickedPath = real
         pickedKind = kind
-        pickError = null
+        pickError = if (kind == ScriptKind.UNKNOWN) {
+            "无法识别文件类型（既不是可执行文件也不是脚本），仍会尝试按 sh 执行"
+        } else null
         LogBus.info("已选择 " + kind.label + " · " + name + " (" + readableSize(size) + ")")
     }
 
@@ -236,10 +235,14 @@ fun TerminalScreen() {
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                         Text(
-                            if (pickedName.isBlank()) "自动识别 .sh 脚本与 .ko 模块"
+                            if (pickedName.isBlank()) "自动识别二进制 / 脚本 / .ko 模块"
                             else pickedKind.label + " · 已就绪",
                             fontSize = 10.sp,
-                            color = if (pickedKind == ScriptKind.MODULE) pal.warning else pal.textSecondary,
+                            color = when (pickedKind) {
+                                ScriptKind.MODULE -> pal.warning
+                                ScriptKind.BINARY -> pal.accent
+                                else -> pal.textSecondary
+                            },
                         )
                     }
                 }
