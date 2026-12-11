@@ -1,0 +1,221 @@
+package com.chengji.rootsuite.ui.subscreens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chengji.rootsuite.RootSuiteApp
+import com.chengji.rootsuite.core.prefs.Personalization
+import com.chengji.rootsuite.ui.components.GlassBackdrop
+import com.chengji.rootsuite.ui.components.GlassCard
+import com.chengji.rootsuite.ui.components.RiskBadge
+import com.chengji.rootsuite.ui.theme.AllThemes
+import com.chengji.rootsuite.ui.theme.LocalGlass
+import com.chengji.rootsuite.ui.theme.themeById
+import kotlinx.coroutines.launch
+
+@Composable
+fun PersonalizeScreen(onBack: () -> Unit) {
+    val tokens = LocalGlass.current
+    val pal = tokens.palette
+    val prefs = RootSuiteApp.instance.prefs
+    val scope = rememberCoroutineScope()
+    val current by prefs.personalization.collectAsState(initial = Personalization())
+
+    fun apply(block: (Personalization) -> Personalization) {
+        scope.launch { prefs.updatePersonalization(block) }
+    }
+
+    GlassBackdrop {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = pal.surfaceHi.copy(alpha = 0.55f),
+                    modifier = Modifier.size(36.dp),
+                    onClick = onBack,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "返回", tint = pal.textPrimary, modifier = Modifier.size(19.dp))
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("个性化", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
+                    Text("调整即时生效于所有页面", fontSize = 11.sp, color = pal.textSecondary)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                // 实时预览卡
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(15.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("实时预览", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                            Spacer(Modifier.width(8.dp))
+                            RiskBadge("预览", pal.accent)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .background(pal.glassTint.copy(alpha = current.cardOpacity), RoundedCornerShape(current.cornerRadius.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                themeById(current.themeId).name + " · 圆角 " + current.cornerRadius.toInt() + "dp",
+                                fontSize = 12.sp,
+                                color = pal.textPrimary,
+                            )
+                        }
+                    }
+                }
+
+                // 主题
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(15.dp)) {
+                        Text("主题配色", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            AllThemes.forEach { t ->
+                                val active = t.id == current.themeId
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { apply { it.copy(themeId = t.id) } },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .background(t.accent, CircleShape),
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        t.name,
+                                        fontSize = 10.5.sp,
+                                        color = if (active) t.accent else pal.textSecondary,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SliderCard("玻璃强度", current.glassStrength) { v ->
+                    apply { it.copy(glassStrength = v) }
+                }
+                SliderCard("模糊半径", current.blurRadius / 60f, showValue = { (it * 60f).toInt().toString() + "dp" }) { v ->
+                    apply { it.copy(blurRadius = v * 60f) }
+                }
+                SliderCard("卡片圆角", current.cornerRadius / 40f, showValue = { (it * 40f).toInt().toString() + "dp" }) { v ->
+                    apply { it.copy(cornerRadius = v * 40f) }
+                }
+                SliderCard("卡片透明度", current.cardOpacity, showValue = { (it * 100).toInt().toString() + "%" }) { v ->
+                    apply { it.copy(cardOpacity = v) }
+                }
+
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("动效", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                            Text("关闭可进一步降低开销", fontSize = 10.5.sp, color = pal.textSecondary)
+                        }
+                        Switch(
+                            checked = current.motionEnabled,
+                            onCheckedChange = { v -> apply { it.copy(motionEnabled = v) } },
+                            colors = SwitchDefaults.colors(checkedThumbColor = pal.accent),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SliderCard(
+    label: String,
+    value: Float,
+    showValue: ((Float) -> String)? = null,
+    onChange: (Float) -> Unit,
+) {
+    val pal = LocalGlass.current.palette
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    showValue?.invoke(value) ?: (value * 100).toInt().toString() + "%",
+                    fontSize = 11.sp,
+                    color = pal.accent,
+                )
+            }
+            Slider(
+                value = value,
+                onValueChange = onChange,
+                colors = SliderDefaults.colors(
+                    thumbColor = pal.accent,
+                    activeTrackColor = pal.accent,
+                    inactiveTrackColor = pal.textPrimary.copy(alpha = 0.10f),
+                ),
+            )
+        }
+    }
+}
