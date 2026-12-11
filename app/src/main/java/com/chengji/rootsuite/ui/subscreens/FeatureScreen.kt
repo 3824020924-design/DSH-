@@ -56,6 +56,7 @@ import com.chengji.rootsuite.ui.components.LogConsole
 import com.chengji.rootsuite.ui.components.RiskBadge
 import com.chengji.rootsuite.ui.theme.LocalGlass
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -88,18 +89,15 @@ fun FeatureScreen(
     var ptyOk by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
 
-    val prefs = remember { PrefsRepository(LocalContext.current.applicationContext) }
+    val appCtx = LocalContext.current.applicationContext
+    val prefs = remember(appCtx) { PrefsRepository(appCtx) }
 
     LaunchedEffect(Unit) {
         status = RootDetector.detect()
         ptyOk = ShellEngine.isPtyAvailable()
         // 恢复上次选择的模式，切页不丢
-        var saved: ExecMode? = null
-        prefs.personalization.collect { pv ->
-            saved = ExecMode.entries.firstOrNull { it.name == pv.featureMode }
-            break@collect
-        }
-        val restored = saved
+        val pv = prefs.personalization.first()
+        val restored = ExecMode.entries.firstOrNull { it.name == pv.featureMode }
         mode = when {
             restored != null && !(restored == ExecMode.PTY && !ptyOk) -> restored
             !ptyOk && mode == ExecMode.PTY -> ExecMode.PIPE
@@ -121,7 +119,8 @@ fun FeatureScreen(
                 FeatureRunner.run(feature.copy(mode = mode, commands = feature.commands)) { actual ->
                     if (actual != mode) {
                         notice = "已自动降级为「" + actual.label + "」（系统无 script）"
-                        prefs.setFeatureMode(actual.name)
+                        val fell = actual.name
+                        scope.launch { prefs.setFeatureMode(fell) }
                     }
                 }
                 running = false

@@ -64,6 +64,7 @@ import com.chengji.rootsuite.ui.subscreens.ProcessScreen
 import com.chengji.rootsuite.ui.theme.LocalGlass
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -91,12 +92,9 @@ fun TerminalScreen() {
     // 启动时读回上次选的模式，切页/重进不丢
     LaunchedEffect(Unit) {
         ptyOk = ShellEngine.isPtyAvailable()
-        prefs.personalization.collect { pv ->
-            val saved = ExecMode.entries.firstOrNull { it.name == pv.execMode } ?: ExecMode.PTY
-            val usable = if (saved == ExecMode.PTY && !ptyOk) ExecMode.PIPE else saved
-            if (!running) mode = usable
-            break@collect
-        }
+        val pv = prefs.personalization.first()
+        val saved = ExecMode.entries.firstOrNull { it.name == pv.execMode } ?: ExecMode.PTY
+        mode = if (saved == ExecMode.PTY && !ptyOk) ExecMode.PIPE else saved
     }
 
     val picker = rememberLauncherForActivityResult(
@@ -140,7 +138,8 @@ fun TerminalScreen() {
                         LogBus.info("  pid " + ev.pid)
                         if (ev.mode != mode) {
                             notice = "已自动降级为「" + ev.mode.label + "」"
-                            prefs.setExecMode(ev.mode.name)
+                            val fell = ev.mode.name
+                            scope.launch { prefs.setExecMode(fell) }
                         }
                     }
                     is ShellEvent.Stdout -> LogBus.out(ev.text)
@@ -168,7 +167,8 @@ fun TerminalScreen() {
                 mode = mode,
                 onModeFallback = { m ->
                     notice = "已自动降级为「" + m.label + "」"
-                    prefs.setExecMode(m.name)
+                    val fell = m.name
+                    scope.launch { prefs.setExecMode(fell) }
                 },
             )
             running = false
