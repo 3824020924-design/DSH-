@@ -77,7 +77,7 @@ fun PermRootScreen() {
 }
 
 @Composable
-fun FeatureListPage(
+internal fun FeatureListPage(
     title: String,
     subtitle: String,
     groups: List<FeatureGroup>,
