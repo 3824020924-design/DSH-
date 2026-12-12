@@ -105,11 +105,11 @@ fun AboutScreen(onBack: () -> Unit) {
                         title = "版本信息",
                         collapsedHint = "v1.0.0 · 点击展开",
                     ) {
-                        BulletText("应用名称：澄极 ROOT")
+                        BulletText("应用名称：YX ROOT管理器")
                         BulletText("版本号：1.0.0")
                         BulletText("适配：Android 13 ~ 17（minSdk 33 / targetSdk 35）")
                         BulletText("架构：arm64-v8a")
-                        BulletText("开发：澄极工作室 · 一只凑亦安")
+                        BulletText("开发：YX Studio · 一只凑亦安")
                     }
                 }
                 item {

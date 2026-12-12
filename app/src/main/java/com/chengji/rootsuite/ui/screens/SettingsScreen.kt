@@ -117,7 +117,7 @@ private fun DeveloperCard() {
     val pal = LocalGlass.current.palette
     val rows = listOf(
         "开发者" to "一只凑亦安",
-        "开发团队" to "澄极工作室",
+        "开发团队" to "YX Studio",
         "贡献" to "无",
         "反馈邮箱" to "3393897867@qq.com",
     )
@@ -134,8 +134,8 @@ private fun DeveloperCard() {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("澄极工作室", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
-                    Text("澄极 ROOT · v1.0.0", fontSize = 11.sp, color = pal.textSecondary)
+                    Text("YX Studio", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
+                    Text("YX ROOT管理器 · v1.0.0", fontSize = 11.sp, color = pal.textSecondary)
                 }
             }
             Spacer(Modifier.height(12.dp))

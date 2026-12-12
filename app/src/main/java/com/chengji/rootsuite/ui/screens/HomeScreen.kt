@@ -91,7 +91,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("澄极 ROOT", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
+                        Text("YX ROOT管理器", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
                         Text("Root 管理中心", fontSize = 12.sp, color = pal.textSecondary)
                     }
                     Surface(

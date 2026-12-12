@@ -1,4 +1,4 @@
-# 澄极 ROOT (RootSuite)
+# YX ROOT管理器 (RootSuite)
 
 Android 本地 ROOT 环境管理工具。五页结构：主页 / 临时 / 永久 / 终端 / 设置。
 
@@ -22,5 +22,5 @@ Android 本地 ROOT 环境管理工具。五页结构：主页 / 临时 / 永久
 ## 开发者
 
 - 开发：一只凑亦安
-- 团队：澄极工作室
+- 团队：YX Studio
 - 反馈：3393897867@qq.com

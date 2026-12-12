@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,15 +38,28 @@ import com.chengji.rootsuite.ui.components.RiskBadge
 import com.chengji.rootsuite.ui.subscreens.FeatureScreen
 import com.chengji.rootsuite.ui.theme.LocalGlass
 
+/** 功能分组：页面上用细分割线 + 小间距隔开，不堆成一片。 */
+private data class FeatureGroup(val title: String, val ids: List<String>)
+
+private val TEMP_GROUPS = listOf(
+    FeatureGroup("常用特权", listOf("temp_shell_echo", "temp_file_scan", "su_check")),
+    FeatureGroup("网络与属性", listOf("temp_net_check", "temp_prop_dump")),
+    FeatureGroup("设备与内核", listOf("device_info", "kernel_info", "se_status")),
+)
+
+private val PERM_GROUPS = listOf(
+    FeatureGroup("内核与模块", listOf("perm_ksu_status", "perm_module_detail", "module_list")),
+    FeatureGroup("挂载与存储", listOf("perm_mount_detail", "mount_info", "storage_check")),
+    FeatureGroup("Zygisk 与风控", listOf("perm_zygisk_detail", "perm_danger_check")),
+    FeatureGroup("运行状态", listOf("process_list")),
+)
+
 @Composable
 fun TempRootScreen() {
     FeatureListPage(
         title = "临时 ROOT",
         subtitle = "重启后可能失效的特权能力",
-        featureIds = listOf(
-            "temp_shell_echo", "temp_file_scan", "temp_net_check", "temp_prop_dump",
-            "su_check", "device_info", "kernel_info", "se_status",
-        ),
+        groups = TEMP_GROUPS,
     )
 }
 
@@ -56,11 +70,7 @@ fun PermRootScreen() {
     FeatureListPage(
         title = "永久 ROOT",
         subtitle = "持久特权环境下的管理功能",
-        featureIds = listOf(
-            "perm_ksu_status", "perm_module_detail", "perm_mount_detail",
-            "perm_zygisk_detail", "perm_danger_check",
-            "module_list", "mount_info", "storage_check", "process_list",
-        ),
+        groups = PERM_GROUPS,
         status = status,
         emphasizeJailbreak = true,
     )
@@ -70,7 +80,7 @@ fun PermRootScreen() {
 fun FeatureListPage(
     title: String,
     subtitle: String,
-    featureIds: List<String>,
+    groups: List<FeatureGroup>,
     status: RootStatus? = null,
     emphasizeJailbreak: Boolean = false,
 ) {
@@ -123,16 +133,41 @@ fun FeatureListPage(
                 }
             }
 
-            items(featureIds.size) { idx ->
-                val f = Catalog.byId(featureIds[idx]) ?: return@items
-                FeatureTile(
-                    feature = f,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { opened = f.id },
-                )
+            groups.forEach { group ->
+                item(key = "head_" + group.title) {
+                    GroupDivider(group.title)
+                }
+                items(group.ids.size, key = { k -> group.title + "_" + k }) { idx ->
+                    val f = Catalog.byId(group.ids[idx]) ?: return@items
+                    FeatureTile(
+                        feature = f,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { opened = f.id },
+                    )
+                }
             }
 
             item { Spacer(Modifier.height(100.dp)) }
         }
+    }
+}
+
+/** 分类分割线：细线 + 小字标题，上下留白很小，不撑开页面。 */
+@Composable
+private fun GroupDivider(title: String) {
+    val pal = LocalGlass.current.palette
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 10.5.sp, color = pal.textSecondary.copy(alpha = 0.85f))
+        Spacer(Modifier.width(7.dp))
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 1.dp,
+            color = pal.textSecondary.copy(alpha = 0.13f),
+        )
     }
 }
