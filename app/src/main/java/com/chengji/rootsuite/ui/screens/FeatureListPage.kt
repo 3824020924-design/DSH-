@@ -39,15 +39,15 @@ import com.chengji.rootsuite.ui.subscreens.FeatureScreen
 import com.chengji.rootsuite.ui.theme.LocalGlass
 
 /** 功能分组：页面上用细分割线 + 小间距隔开，不堆成一片。 */
-private data class FeatureGroup(val title: String, val ids: List<String>)
+internal data class FeatureGroup(val title: String, val ids: List<String>)
 
-private val TEMP_GROUPS = listOf(
+internal val TEMP_GROUPS = listOf(
     FeatureGroup("常用特权", listOf("temp_shell_echo", "temp_file_scan", "su_check")),
     FeatureGroup("网络与属性", listOf("temp_net_check", "temp_prop_dump")),
     FeatureGroup("设备与内核", listOf("device_info", "kernel_info", "se_status")),
 )
 
-private val PERM_GROUPS = listOf(
+internal val PERM_GROUPS = listOf(
     FeatureGroup("内核与模块", listOf("perm_ksu_status", "perm_module_detail", "module_list")),
     FeatureGroup("挂载与存储", listOf("perm_mount_detail", "mount_info", "storage_check")),
     FeatureGroup("Zygisk 与风控", listOf("perm_zygisk_detail", "perm_danger_check")),
