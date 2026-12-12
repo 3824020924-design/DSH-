@@ -132,7 +132,10 @@ object ShellEngine {
                     usedMode = ExecMode.PIPE
                     builder.command(shellBin, "-c", req.command)
                 } else if (wrapper == NATIVE_PTY) {
-                    return@callbackFlow executeNativePty(req, this)
+                    // 原生 PTY 走独立通道，这里直接返回不再往下走 ProcessBuilder
+                    executeNativePty(req, this)
+                    awaitClose { }
+                    return@callbackFlow
                 } else {
                     val shellCmd = buildPtyCommand(wrapper, req.command)
                     builder.command(shellBin, "-c", shellCmd)
@@ -258,26 +261,30 @@ object ShellEngine {
         scope.trySend(ShellEvent.Started(safePid(process), ExecMode.PTY))
 
         val cancelled = AtomicBoolean(false)
-        val masterIn = java.io.FileInputStream(masterFd)
-        val masterOut = java.io.FileOutputStream(masterFd)
+        // 用 ParcelFileDescriptor 把原生 fd 包成 Java 流，JDK 没有 FileInputStream(int)
+        val masterPfd = android.os.ParcelFileDescriptor.adoptFd(masterFd)
+        val masterIn = java.io.FileInputStream(masterPfd.fileDescriptor)
 
         val reader = Thread {
             val buf = ByteArray(4096)
+            val sb = StringBuilder()
             try {
                 while (!cancelled.get()) {
                     val n = masterIn.read(buf)
                     if (n < 0) break
                     if (n > 0) {
-                        val text = String(buf, 0, n, Charsets.UTF_8)
-                        // 按行切，保留换行语义
-                        text.split('
-').forEachIndexed { i, line ->
-                            if (i == text.count { it == '
-' }) return@forEachIndexed
-                            scope.trySend(ShellEvent.Stdout(line.trimEnd('')))
+                        sb.append(String(buf, 0, n, Charsets.UTF_8))
+                        // 只按换行切，半截行留到下一轮再拼，避免中文被截断
+                        while (true) {
+                            val idx = sb.indexOf("\n")
+                            if (idx < 0) break
+                            val line = sb.substring(0, idx).trimEnd(\r")
+                            sb.delete(0, idx + 1)
+                            scope.trySend(ShellEvent.Stdout(line))
                         }
                     }
                 }
+                if (sb.isNotEmpty()) scope.trySend(ShellEvent.Stdout(sb.toString()))
             } catch (_: Exception) {
             } finally {
                 try { masterIn.close() } catch (_: Exception) {}
@@ -300,13 +307,14 @@ object ShellEngine {
                 scope.trySend(ShellEvent.Failed(e.message ?: "执行异常"))
             } finally {
                 cancelled.set(true)
-                try { masterOut.close() } catch (_: Exception) {}
-                PtyNative.closeFd(masterFd)
+                try { masterIn.close() } catch (_: Exception) {}
+                try { masterPfd.close() } catch (_: Exception) {}
                 scope.close()
             }
         }.apply { isDaemon = true }
         waiter.start()
     }
+
 
     /** 纯管道执行，供原生 PTY 失败时兜底。 */
     private fun executePlain(req: ExecRequest, scope: kotlinx.coroutines.channels.ProducerScope<ShellEvent>) {
