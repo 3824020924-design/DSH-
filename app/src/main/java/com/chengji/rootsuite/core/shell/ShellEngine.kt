@@ -278,7 +278,7 @@ object ShellEngine {
                         while (true) {
                             val idx = sb.indexOf("\n")
                             if (idx < 0) break
-                            val line = sb.substring(0, idx).trimEnd(\r")
+                            val line = sb.substring(0, idx).trimEnd()
                             sb.delete(0, idx + 1)
                             scope.trySend(ShellEvent.Stdout(line))
                         }
