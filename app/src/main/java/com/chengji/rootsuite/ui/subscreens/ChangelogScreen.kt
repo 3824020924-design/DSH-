@@ -6,6 +6,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +71,26 @@ private data class Release(
 
 private val RELEASES = listOf(
     Release(
-        version = "v1.0.0",
+        version = "v1.0.0 · 构建 3",
+        date = "2026-12-13",
+        changes = listOf(
+            Change(ChangeType.ADD, "新增「仓库」页：按 KernelSU / Magisk / LSPosed 分类浏览模块，下载保存到本地，不自动安装"),
+            Change(ChangeType.ADD, "新增下载目录设置，可自定义保存位置，留空使用应用专属目录"),
+            Change(ChangeType.ADD, "新增开屏动画：旋转弧线、鲸形标记浮现、标题上浮"),
+            Change(ChangeType.ADD, "新增「黑白」主题配色"),
+            Change(ChangeType.ADD, "共 5 个入口：主页 / 功能 / 仓库 / 终端 / 设置"),
+            Change(ChangeType.FIX, "修复仓库页一直显示取不到条目：网络请求运行在主线程，异常被吞掉，请求从未真正发出"),
+            Change(ChangeType.FIX, "修复模块下载失败：默认目录为公共 Download，未获存储权限时无法写入"),
+            Change(ChangeType.FIX, "修复导航栏点击位置偏移：内边距被计算两次，液滴与点击判定反向偏移"),
+            Change(ChangeType.FIX, "修复仓库刷新过程中无法切换到其他页面"),
+            Change(ChangeType.OPT, "临时与永久两个页面合并为「功能」页，内部分段切换"),
+            Change(ChangeType.OPT, "导航栏改为悬浮胶囊，液滴滑动带弹簧回弹与横向拉伸"),
+            Change(ChangeType.OPT, "更新日志展开后按新增、修复、优化分组显示，不再交错"),
+            Change(ChangeType.OPT, "构建开启代码混淆与资源压缩，移除调试信息"),
+        ),
+    ),
+    Release(
+        version = "v1.0.0 · 构建 1",
         date = "2026-12-12",
         changes = listOf(
             Change(ChangeType.FIX, "伪终端模式因系统缺少 script 命令而全部报退出码 127"),
@@ -154,12 +175,48 @@ private fun ReleaseCard(release: Release) {
                 exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
             ) {
                 Column(modifier = Modifier.padding(top = 13.dp)) {
-                    release.changes.forEach { c ->
-                        ChangeRow(c)
+                    // 固定顺序：新增 → 修复 → 优化。原来按录入顺序排，
+                    // 三类交错出现，读起来是散的。
+                    listOf(
+                        ChangeType.ADD to "新增",
+                        ChangeType.FIX to "修复",
+                        ChangeType.OPT to "优化",
+                    ).forEach { (type, _) ->
+                        val group = release.changes.filter { it.type == type }
+                        if (group.isNotEmpty()) {
+                            GroupTitle(type, group.size)
+                            group.forEach { ChangeRow(it) }
+                            Spacer(Modifier.height(7.dp))
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** 分组小标题：一行细标题 + 短横线，和功能页的分类线同一套语言。 */
+@Composable
+private fun GroupTitle(type: ChangeType, count: Int) {
+    val pal = LocalGlass.current.palette
+    val (label, color) = when (type) {
+        ChangeType.ADD -> "新增" to pal.success
+        ChangeType.FIX -> "修复" to pal.accent
+        ChangeType.OPT -> "优化" to pal.warning
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Spacer(Modifier.width(6.dp))
+        Text(count.toString(), fontSize = 9.5.sp, color = pal.textSecondary.copy(alpha = 0.7f))
+        Spacer(Modifier.width(7.dp))
+        androidx.compose.material3.HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 1.dp,
+            color = color.copy(alpha = 0.16f),
+        )
     }
 }
 
@@ -182,18 +239,27 @@ private fun CountChip(text: String, color: androidx.compose.ui.graphics.Color) {
 @Composable
 private fun ChangeRow(change: Change) {
     val pal = LocalGlass.current.palette
-    val (label, color) = when (change.type) {
-        ChangeType.ADD -> "新增" to pal.success
-        ChangeType.FIX -> "修复" to pal.accent
-        ChangeType.OPT -> "优化" to pal.warning
+    val color = when (change.type) {
+        ChangeType.ADD -> pal.success
+        ChangeType.FIX -> pal.accent
+        ChangeType.OPT -> pal.warning
     }
-    Row(modifier = Modifier.padding(vertical = 3.5.dp)) {
-        Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.13f)) {
-            Text(label, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                fontSize = 9.sp, color = color)
-        }
+    Row(modifier = Modifier.padding(vertical = 2.5.dp, horizontal = 1.dp)) {
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.75f)),
+        )
         Spacer(Modifier.width(8.dp))
-        Text(change.text, fontSize = 11.5.sp, color = pal.textSecondary, lineHeight = 17.sp)
+        Text(
+            change.text,
+            fontSize = 11.5.sp,
+            color = pal.textSecondary,
+            lineHeight = 17.sp,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

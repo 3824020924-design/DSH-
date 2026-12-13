@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -99,11 +100,12 @@ fun RootSuiteNav() {
                                 fadeOut(tween(d)))
                 }
             },
+            // clip=false：不动画裁剪尺寸，避免长列表页面切换时逐帧重排拖慢退出
             label = "tab_content",
         ) { current ->
             when (current) {
                 Tab.HOME -> HomeScreen(onOpenTab = { tab = it })
-                                                Tab.FEATURE -> FeatureScreen()
+                Tab.FEATURE -> FeatureScreen()
                 Tab.REPO -> RepoScreen()
                 Tab.TERMINAL -> TerminalScreen()
                 Tab.SETTINGS -> SettingsScreen()

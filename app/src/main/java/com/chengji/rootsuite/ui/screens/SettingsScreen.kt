@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -202,125 +203,139 @@ private fun SettingsRow(
  *
  * 只做输入 + 校验，不申请存储权限也不去建目录 —— 真正下载时才 mkdirs。
  * 留空就用默认路径，这是最容易解释的状态。
- */
-@Composable
+ */@Composable
 private fun DownloadDirCard() {
     val tokens = LocalGlass.current
     val pal = tokens.palette
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = RootSuiteApp.instance.prefs
     val pv by prefs.personalization.collectAsState(initial = com.chengji.rootsuite.core.prefs.Personalization())
     val scope = rememberCoroutineScope()
 
+    var expanded by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var msgOk by remember { mutableStateOf(false) }
 
-    // 首次拿到偏好时回填一次，之后不覆盖用户正在输入的内容
-    LaunchedEffect(pv.downloadDir) {
-        if (text.isBlank()) text = pv.downloadDir
+    val defDir = (ctx.getExternalFilesDir("modules") ?: java.io.File(ctx.filesDir, "modules")).absolutePath
+    val shown = pv.downloadDir.ifBlank { defDir }
+
+    LaunchedEffect(pv.downloadDir) { text = pv.downloadDir }
+
+    fun commit() {
+        scope.launch {
+            val t = text.trim()
+            when {
+                t.isNotEmpty() && !t.startsWith("/") -> { msg = "要写绝对路径，以 / 开头"; msgOk = false }
+                else -> {
+                    prefs.updatePersonalization { it.copy(downloadDir = t) }
+                    msg = if (t.isEmpty()) "已恢复默认目录" else "已保存"
+                    msgOk = true
+                    expanded = false
+                }
+            }
+        }
     }
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text("下载目录", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
-            Spacer(Modifier.height(3.dp))
-            Text(
-                "模块仓库下载到哪里。留空用默认的 Download/YXRoot",
-                fontSize = 10.5.sp,
-                color = pal.textSecondary,
-            )
-            Spacer(Modifier.height(9.dp))
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    msg = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text("/storage/emulated/0/Download/YXRoot", fontSize = 11.5.sp, color = pal.textSecondary)
-                },
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    fontSize = 12.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    color = pal.textPrimary,
-                ),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = pal.accent,
-                    unfocusedBorderColor = pal.textPrimary.copy(alpha = 0.12f),
-                    focusedContainerColor = pal.surfaceHi.copy(alpha = 0.4f),
-                    unfocusedContainerColor = pal.surfaceHi.copy(alpha = 0.3f),
-                    cursorColor = pal.accent,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    scope.launch {
-                        val t = text.trim()
-                        val bad = t.isNotEmpty() && !t.startsWith("/")
-                        if (bad) {
-                            msg = "要写绝对路径，以 / 开头"
-                            msgOk = false
-                        } else {
-                            prefs.updatePersonalization { it.copy(downloadDir = t) }
-                            msg = if (t.isEmpty()) "已恢复默认目录" else "已保存"
-                            msgOk = true
+            // 收起态：一行标题 + 当前路径摘要 + 展开箭头
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded; msg = null },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("下载目录", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        shown,
+                        fontSize = 10.sp,
+                        color = pal.textSecondary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    if (expanded) "收起" else "修改",
+                    fontSize = 11.sp,
+                    color = pal.accent,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+                    androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(180)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                    androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160)),
+            ) {
+                Column {
+                    Spacer(Modifier.height(11.dp))
+                    Text(
+                        "模块仓库下载到哪里。留空用默认目录（应用专属，不需要存储权限）",
+                        fontSize = 10.5.sp,
+                        color = pal.textSecondary,
+                        lineHeight = 15.sp,
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it; msg = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(defDir, fontSize = 10.sp, color = pal.textSecondary.copy(alpha = 0.7f)) },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 11.5.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            color = pal.textPrimary,
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = pal.accent,
+                            unfocusedBorderColor = pal.textPrimary.copy(alpha = 0.12f),
+                            focusedContainerColor = pal.surfaceHi.copy(alpha = 0.4f),
+                            unfocusedContainerColor = pal.surfaceHi.copy(alpha = 0.3f),
+                            cursorColor = pal.accent,
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { commit() }),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = pal.accent,
+                            modifier = Modifier.height(34.dp).clickable { commit() },
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                                Text("确定", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.background)
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = pal.surfaceHi.copy(alpha = 0.5f),
+                            modifier = Modifier.height(34.dp).clickable {
+                                text = ""
+                                scope.launch {
+                                    prefs.updatePersonalization { it.copy(downloadDir = "") }
+                                    msg = "已恢复默认目录"
+                                    msgOk = true
+                                    expanded = false
+                                }
+                            },
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                                Text("默认", fontSize = 12.sp, color = pal.textSecondary)
+                            }
                         }
                     }
-                }),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = pal.accent,
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clickable {
-                            scope.launch {
-                                val t = text.trim()
-                                val bad = t.isNotEmpty() && !t.startsWith("/")
-                                if (bad) {
-                                    msg = "要写绝对路径，以 / 开头"
-                                    msgOk = false
-                                } else {
-                                    prefs.updatePersonalization { it.copy(downloadDir = t) }
-                                    msg = if (t.isEmpty()) "已恢复默认目录" else "已保存"
-                                    msgOk = true
-                                }
-                            }
-                        },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("确定", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = pal.background)
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = pal.surfaceHi.copy(alpha = 0.5f),
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clickable {
-                            text = ""
-                            scope.launch {
-                                prefs.updatePersonalization { it.copy(downloadDir = "") }
-                                msg = "已恢复默认目录"
-                                msgOk = true
-                            }
-                        },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("默认", fontSize = 12.sp, color = pal.textSecondary)
+                    if (msg != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(msg!!, fontSize = 10.5.sp, color = if (msgOk) pal.success else pal.danger)
                     }
                 }
             }
-            if (msg != null) {
+
+            if (!expanded && msg != null) {
                 Spacer(Modifier.height(6.dp))
                 Text(msg!!, fontSize = 10.5.sp, color = if (msgOk) pal.success else pal.danger)
             }

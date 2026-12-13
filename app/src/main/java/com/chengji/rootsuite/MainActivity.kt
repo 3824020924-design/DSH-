@@ -10,9 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.chengji.rootsuite.core.prefs.Personalization
 import com.chengji.rootsuite.ui.nav.RootSuiteNav
+import com.chengji.rootsuite.ui.screens.SplashScreen
 import com.chengji.rootsuite.ui.subscreens.DisclaimerDialog
 import com.chengji.rootsuite.ui.subscreens.UpdateNoticeDialog
 import com.chengji.rootsuite.ui.theme.RootSuiteTheme
@@ -47,6 +49,13 @@ private fun StartupGate() {
     val scope = rememberCoroutineScope()
     val accepted by prefs.disclaimerAccepted.collectAsState(initial = null)
     var showNotice by remember { mutableStateOf(true) }
+    // 开屏动画只走一次；配置变更（旋转、深色切换）不重放
+    var splashDone by rememberSaveable { mutableStateOf(false) }
+
+    if (!splashDone) {
+        SplashScreen(onDone = { splashDone = true })
+        return
+    }
 
     when (accepted) {
         null -> Unit

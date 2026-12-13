@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -82,9 +83,13 @@ fun RepoScreen() {
     var hint by remember { mutableStateOf<String?>(null) }
     var downloading by remember { mutableStateOf<String?>(null) }
     var lastSaved by remember { mutableStateOf<String?>(null) }
+    var loadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    fun downloadDir(): String =
-        pv.downloadDir.ifBlank { "/storage/emulated/0/Download/YXRoot" }
+    // 应用专属目录不需要任何存储权限，公共 Download 在 targetSdk 35 下写不进去
+    fun defaultDir(): String =
+        (ctx.getExternalFilesDir("modules") ?: File(ctx.filesDir, "modules")).absolutePath
+
+    fun downloadDir(): String = pv.downloadDir.ifBlank { defaultDir() }
 
     suspend fun load(k: RepoKind) {
         loading = true
@@ -97,7 +102,15 @@ fun RepoScreen() {
         }
     }
 
-    LaunchedEffect(kind) { load(kind) }
+    // 用 scope 而不是 LaunchedEffect：切页时主动取消，不让在途请求拖住切换动画
+    LaunchedEffect(kind) {
+        loadJob?.cancel()
+        loadJob = scope.launch { load(kind) }
+    }
+    // 离开仓库页立刻掐断请求，避免占用连接、也避免回来时拿到过期结果
+    DisposableEffect(Unit) {
+        onDispose { loadJob?.cancel() }
+    }
 
     val shown = list.filter {
         query.isBlank() ||
@@ -204,7 +217,7 @@ fun RepoScreen() {
 
             Spacer(Modifier.height(7.dp))
 
-            if (loading) {
+            if (loading && list.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = pal.accent, modifier = Modifier.size(26.dp))
                 }
