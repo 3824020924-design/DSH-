@@ -62,7 +62,7 @@ object RepoClient {
         val q = URLEncoder.encode("topic:" + topic, "UTF-8")
         val url = "https://api.github.com/search/repositories?q=" + q +
             "&sort=stars&order=desc&per_page=40"
-        val body = httpGet(url) ?: return emptyList()
+        val body = httpGet(url) ?: return@withContext emptyList()
         val arr = JSONObject(body).getJSONArray("items")
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
@@ -114,7 +114,7 @@ object RepoClient {
                             }
                         }
                     }
-                    if (best != null) return best
+                    if (best != null) return@withContext best
                 }
             } catch (t: Throwable) {
             }
@@ -135,7 +135,7 @@ object RepoClient {
       try {
         val body = httpGet(url) ?: return@withContext emptyList()
         val root = JSONObject(body)
-        val arr = root.optJSONArray("modules") ?: return emptyList()
+        val arr = root.optJSONArray("modules") ?: return@withContext emptyList()
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val name = o.optString("name")
@@ -168,7 +168,7 @@ object RepoClient {
         try {
             val folder = File(dir)
             if (!folder.exists()) folder.mkdirs()
-            if (!folder.isDirectory || !folder.canWrite()) return null
+            if (!folder.isDirectory || !folder.canWrite()) return@withContext null
 
             var target = File(folder, fileName)
             var n = 1
@@ -186,7 +186,7 @@ object RepoClient {
                 setRequestProperty("User-Agent", UA)
             }
             try {
-                if (conn.responseCode !in 200..299) return null
+                if (conn.responseCode !in 200..299) return@withContext null
                 conn.inputStream.use { ins -> target.outputStream().use { out -> ins.copyTo(out) } }
             } finally {
                 conn.disconnect()
