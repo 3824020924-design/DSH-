@@ -142,13 +142,6 @@ fun TerminalScreen() {
         return fresh
     }
 
-    // 有外部投递的命令就执行一次
-    LaunchedEffect(pendingRun) {
-        val cmd = pendingRun ?: return@LaunchedEffect
-        pendingRun = null
-        submit(cmd)
-    }
-
     // 切页离开时关会话，避免泄漏
     DisposableEffect(Unit) {
         onDispose { session?.close() }
@@ -214,6 +207,13 @@ fun TerminalScreen() {
             return
         }
         s.send(trimmed)
+    }
+
+    // 有外部投递的命令就执行一次
+    LaunchedEffect(pendingRun) {
+        val cmd = pendingRun ?: return@LaunchedEffect
+        pendingRun = null
+        submit(cmd)
     }
 
     fun runPicked() {

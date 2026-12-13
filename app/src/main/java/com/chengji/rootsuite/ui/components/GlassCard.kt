@@ -28,10 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush as ComposeBrush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -93,7 +91,7 @@ fun GlassCard(
     // 背景位图变了要重建着色器
     val rev = BackdropSnapshot.revision
 
-    val shader: Shader? = remember(sizePx, rev, c, g, dark, press, tokens.cardOpacity, pal.id) {
+    val shader: androidx.compose.ui.graphics.ShaderBrush? = remember(sizePx, rev, c, g, dark, press, tokens.cardOpacity, pal.id) {
         if (!LiquidGlass.available) null
         else if (sizePx.width <= 0 || sizePx.height <= 0) null
         else {
@@ -140,7 +138,7 @@ fun GlassCard(
                 val sh = shader
                 if (sh != null) {
                     // 真折射：着色器自己算染色、折射、高光、内阴影
-                    drawRoundRect(brush = ComposeBrush(sh), cornerRadius = CornerRadius(r))
+                    drawRoundRect(brush = sh, cornerRadius = CornerRadius(r))
                 } else {
                     // 降级：四层渐变
                     val base = if (dark) {

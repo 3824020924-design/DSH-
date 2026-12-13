@@ -4,9 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shader
-import androidx.compose.ui.graphics.asComposeShader
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ShaderBrush
 
 /**
  * 真液态玻璃着色器。
@@ -104,7 +103,7 @@ object LiquidGlass {
         edge: Float,
         depth: Float,
         press: Float,
-    ): Shader? {
+    ): ShaderBrush? {
         if (backdrop == null || backdrop.isRecycled) return null
         if (sizePx.size < 2 || sizePx[0] <= 0f || sizePx[1] <= 0f) return null
         return try {
@@ -121,12 +120,13 @@ object LiquidGlass {
             s.setFloatUniform("uDepth", depth)
             s.setFloatUniform("uPress", press)
             s.setFloatUniform("uScale", 1f / BackdropSnapshot.SCALE)
-            s.asComposeShader()
+            val holder = s
+            object : ShaderBrush() {
+                override fun createShader(size: Size): android.graphics.Shader = holder
+            }
         } catch (t: Throwable) {
             null
         }
     }
 
-    /** 位图色值辅助，调试时用。 */
-    fun tintOf(pal: ThemePalette): Color = pal.surface
 }
