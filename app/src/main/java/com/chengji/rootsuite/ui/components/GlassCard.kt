@@ -82,7 +82,7 @@ fun GlassCard(
                 val sink = 1f - press * 0.018f
                 scaleX = sink
                 scaleY = sink
-                shape = shape
+                this.shape = shape
                 clip = false
                 shadowElevation = (3f + lift * 16f) * density
                 ambientShadowColor = Color.Black.copy(alpha = 0.45f)
