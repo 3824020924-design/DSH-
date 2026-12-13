@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
  *   最下面  清屏
  */
 @Composable
-fun FeatureScreen(
+fun FeatureDetailScreen(
     featureId: String,
     onBack: () -> Unit,
 ) {

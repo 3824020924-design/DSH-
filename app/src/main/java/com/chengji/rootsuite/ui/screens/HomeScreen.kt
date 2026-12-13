@@ -309,9 +309,9 @@ private data class QuickItem(val label: String, val icon: androidx.compose.ui.gr
 private fun QuickSettingsGrid(onOpenTab: (Tab) -> Unit) {
     val items = listOf(
         QuickItem("终端执行", Icons.Rounded.Terminal, Tab.TERMINAL),
-        QuickItem("临时 ROOT", Icons.Rounded.Bolt, Tab.TEMP),
-        QuickItem("永久 ROOT", Icons.Rounded.Lock, Tab.PERM),
-        QuickItem("SE 模式", Icons.Rounded.Shield, Tab.TEMP),
+        QuickItem("临时 ROOT", Icons.Rounded.Bolt, Tab.FEATURE),
+        QuickItem("永久 ROOT", Icons.Rounded.Lock, Tab.FEATURE),
+        QuickItem("SE 模式", Icons.Rounded.Shield, Tab.FEATURE),
     )
     val cols = 2
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

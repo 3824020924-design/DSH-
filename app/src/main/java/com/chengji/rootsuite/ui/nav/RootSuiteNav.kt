@@ -48,17 +48,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chengji.rootsuite.ui.screens.HomeScreen
-import com.chengji.rootsuite.ui.screens.PermRootScreen
+import com.chengji.rootsuite.ui.screens.FeatureScreen
 import com.chengji.rootsuite.ui.screens.RepoScreen
 import com.chengji.rootsuite.ui.screens.SettingsScreen
-import com.chengji.rootsuite.ui.screens.TempRootScreen
 import com.chengji.rootsuite.ui.screens.TerminalScreen
 import com.chengji.rootsuite.ui.theme.LocalGlass
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("主页", Icons.Rounded.Home),
-    TEMP("临时", Icons.Rounded.Bolt),
-    PERM("永久", Icons.Rounded.Lock),
+    FEATURE("功能", Icons.Rounded.Bolt),
     REPO("仓库", Icons.Rounded.Widgets),
     TERMINAL("终端", Icons.Rounded.Terminal),
     SETTINGS("设置", Icons.Rounded.Settings),
@@ -105,8 +103,7 @@ fun RootSuiteNav() {
         ) { current ->
             when (current) {
                 Tab.HOME -> HomeScreen(onOpenTab = { tab = it })
-                Tab.TEMP -> TempRootScreen()
-                Tab.PERM -> PermRootScreen()
+                                                Tab.FEATURE -> FeatureScreen()
                 Tab.REPO -> RepoScreen()
                 Tab.TERMINAL -> TerminalScreen()
                 Tab.SETTINGS -> SettingsScreen()
@@ -119,56 +116,5 @@ fun RootSuiteNav() {
             onSelect = { tab = it },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-    }
-}
-
-@Composable
-private fun BottomBar(
-    selected: Tab,
-    onSelect: (Tab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = LocalGlass.current
-    val pal = tokens.palette
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(tokens.corner))
-            .background(pal.glassTint.copy(alpha = 0.78f * tokens.glassStrength))
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Tab.entries.forEach { t ->
-                val active = t == selected
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(tokens.corner * 0.6f))
-                        .clickable { onSelect(t) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = t.icon,
-                        contentDescription = t.label,
-                        modifier = Modifier.size(21.dp),
-                        tint = if (active) pal.accent else pal.textSecondary,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = t.label,
-                        fontSize = 10.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) pal.accent else pal.textSecondary,
-                    )
-                }
-            }
-        }
     }
 }

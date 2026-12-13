@@ -25,6 +25,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -35,7 +40,7 @@ import com.chengji.rootsuite.ui.components.FeatureTile
 import com.chengji.rootsuite.ui.components.GlassBackdrop
 import com.chengji.rootsuite.ui.components.GlassCard
 import com.chengji.rootsuite.ui.components.RiskBadge
-import com.chengji.rootsuite.ui.subscreens.FeatureScreen
+import com.chengji.rootsuite.ui.subscreens.FeatureDetailScreen
 import com.chengji.rootsuite.ui.theme.LocalGlass
 
 /** 功能分组：页面上用细分割线 + 小间距隔开，不堆成一片。 */
@@ -54,42 +59,39 @@ internal val PERM_GROUPS = listOf(
     FeatureGroup("运行状态", listOf("process_list")),
 )
 
-@Composable
-fun TempRootScreen() {
-    FeatureListPage(
-        title = "临时 ROOT",
-        subtitle = "重启后可能失效的特权能力",
-        groups = TEMP_GROUPS,
-    )
+/** 功能页的两个分段。临时与永久合并成一页，避免导航栏排六个入口。 */
+internal enum class FeatureScope(val label: String) {
+    TEMP("临时"),
+    PERM("永久"),
 }
 
 @Composable
-fun PermRootScreen() {
+fun FeatureScreen() {
+    var scope by remember { mutableStateOf(FeatureScope.TEMP) }
     var status by remember { mutableStateOf(RootStatus()) }
     LaunchedEffect(Unit) { status = RootDetector.detect() }
+
     FeatureListPage(
-        title = "永久 ROOT",
-        subtitle = "持久特权环境下的管理功能",
-        groups = PERM_GROUPS,
+        scope = scope,
+        onScope = { scope = it },
         status = status,
-        emphasizeJailbreak = true,
     )
 }
 
 @Composable
 internal fun FeatureListPage(
-    title: String,
-    subtitle: String,
-    groups: List<FeatureGroup>,
+    scope: FeatureScope,
+    onScope: (FeatureScope) -> Unit,
     status: RootStatus? = null,
-    emphasizeJailbreak: Boolean = false,
 ) {
     val tokens = LocalGlass.current
     val pal = tokens.palette
     var opened by remember { mutableStateOf<String?>(null) }
+    val perm = scope == FeatureScope.PERM
+    val groups = if (perm) PERM_GROUPS else TEMP_GROUPS
 
     if (opened != null) {
-        FeatureScreen(featureId = opened!!, onBack = { opened = null })
+        FeatureDetailScreen(featureId = opened!!, onBack = { opened = null })
         return
     }
 
@@ -105,13 +107,46 @@ internal fun FeatureListPage(
             item {
                 Spacer(Modifier.height(8.dp))
                 Column {
-                    Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
-                    Text(subtitle, fontSize = 12.sp, color = pal.textSecondary)
+                    Text("功能", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
+                    Text(
+                        if (perm) "持久特权环境下的管理功能" else "重启后可能失效的特权能力",
+                        fontSize = 12.sp,
+                        color = pal.textSecondary,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(pal.surfaceHi.copy(alpha = 0.45f))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    FeatureScope.entries.forEach { sc ->
+                        val on = sc == scope
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(31.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (on) pal.accent else Color.Transparent)
+                                .clickable { onScope(sc) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                sc.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (on) pal.background else pal.textSecondary,
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
             }
 
-            if (emphasizeJailbreak && status != null && status.isTemporary) {
+            if (perm && status != null && status.isTemporary) {
                 item {
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp)) {

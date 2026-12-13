@@ -94,7 +94,24 @@ val Sakura = ThemePalette(
     glassTint = Color(0xFFEFE3E9),
 )
 
-val AllThemes = listOf(DeepSea, Obsidian, Cyberlime, Sakura)
+/** 黑白。浅底、白卡、近黑强调色，层次全靠明度差，不掺色相。 */
+val Mono = ThemePalette(
+    id = "mono",
+    name = "黑白",
+    background = Color(0xFFF4F4F5),
+    surface = Color(0xFFFFFFFF),
+    surfaceHi = Color(0xFFE7E7EA),
+    accent = Color(0xFF1B1B1F),
+    accentAlt = Color(0xFF6B6B73),
+    textPrimary = Color(0xFF1B1B1F),
+    textSecondary = Color(0xFF74747C),
+    danger = Color(0xFFB23A3A),
+    success = Color(0xFF2F7D5A),
+    warning = Color(0xFF8A6A2F),
+    glassTint = Color(0xFFEAEAEC),
+)
+
+val AllThemes = listOf(DeepSea, Obsidian, Cyberlime, Sakura, Mono)
 
 fun themeById(id: String): ThemePalette = AllThemes.firstOrNull { it.id == id } ?: DeepSea
 

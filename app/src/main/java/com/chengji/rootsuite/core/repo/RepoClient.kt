@@ -1,5 +1,7 @@
 package com.chengji.rootsuite.core.repo
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -50,7 +52,8 @@ object RepoClient {
     private const val TIMEOUT = 15000
 
     /** GitHub 未认证每小时 60 次，这里只发 3 个请求，够用。 */
-    suspend fun searchGithub(kind: RepoKind): List<RepoEntry> = try {
+    suspend fun searchGithub(kind: RepoKind): List<RepoEntry> = withContext(Dispatchers.IO) {
+      try {
         val topic = when (kind) {
             RepoKind.KSU -> "kernelsu-module"
             RepoKind.MAGISK -> "magisk-module"
@@ -78,8 +81,9 @@ object RepoClient {
                 kind = kind,
             )
         }
-    } catch (t: Throwable) {
+      } catch (t: Throwable) {
         emptyList()
+      }
     }
 
     /**
@@ -89,7 +93,7 @@ object RepoClient {
      * 优先取 .zip 资产；没有 release 就退回源码 zipball —— 后者虽然也能装，
      * 但通常缺 META-INF，只作兜底并会在界面上提示。
      */
-    suspend fun resolveZip(fullName: String): String? {
+    suspend fun resolveZip(fullName: String): String? = withContext(Dispatchers.IO) {
         val release = httpGet("https://api.github.com/repos/" + fullName + "/releases/latest")
         if (release != null) {
             try {
@@ -116,8 +120,8 @@ object RepoClient {
             }
         }
         // 兜底：源码 zipball
-        return try {
-            val info = httpGet("https://api.github.com/repos/" + fullName) ?: return null
+        try {
+            val info = httpGet("https://api.github.com/repos/" + fullName) ?: return@withContext null
             JSONObject(info).optString("default_branch").ifBlank { "main" }.let { br ->
                 "https://github.com/" + fullName + "/archive/refs/heads/" + br + ".zip"
             }
@@ -127,8 +131,9 @@ object RepoClient {
     }
 
     /** 自定义索引 JSON。结构不规范的条目直接跳过，不让一条坏数据毁掉整页。 */
-    suspend fun loadIndex(url: String): List<RepoEntry> = try {
-        val body = httpGet(url) ?: return emptyList()
+    suspend fun loadIndex(url: String): List<RepoEntry> = withContext(Dispatchers.IO) {
+      try {
+        val body = httpGet(url) ?: return@withContext emptyList()
         val root = JSONObject(body)
         val arr = root.optJSONArray("modules") ?: return emptyList()
         (0 until arr.length()).mapNotNull { i ->
@@ -149,8 +154,9 @@ object RepoClient {
                 kind = RepoKind.MAGISK,
             )
         }
-    } catch (t: Throwable) {
+      } catch (t: Throwable) {
         emptyList()
+      }
     }
 
     /**
@@ -158,8 +164,8 @@ object RepoClient {
      *
      * @return 落地文件；失败返回 null。已存在同名文件时加序号，不覆盖。
      */
-    suspend fun download(url: String, dir: String, fileName: String): File? {
-        return try {
+    suspend fun download(url: String, dir: String, fileName: String): File? = withContext(Dispatchers.IO) {
+        try {
             val folder = File(dir)
             if (!folder.exists()) folder.mkdirs()
             if (!folder.isDirectory || !folder.canWrite()) return null
