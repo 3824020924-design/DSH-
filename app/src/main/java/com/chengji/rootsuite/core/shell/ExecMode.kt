@@ -19,6 +19,8 @@ data class ExecRequest(
     val user: ExecUser = ExecUser.ROOT,
     val cwd: String? = null,
     val env: Map<String, String> = emptyMap(),
+    /** 额外参数，PTY 模式用它传从设备路径等 */
+    val extra: Map<String, String> = emptyMap(),
 )
 
 sealed class ShellEvent {

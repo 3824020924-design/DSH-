@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import com.chengji.rootsuite.core.command.LogBus
 import com.chengji.rootsuite.core.command.LogLevel
 import com.chengji.rootsuite.ui.theme.LocalGlass
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import com.chengji.rootsuite.ui.theme.MonoStyle
 
 /** 功能页底部的实时日志窗。订阅 LogBus，自动滚到底。 */
@@ -38,6 +41,14 @@ fun LogConsole(
     val tokens = LocalGlass.current
     val pal = tokens.palette
     val lines by LogBus.lines.collectAsState()
+    // 字号跟着个性化走，默认比原来的 12sp 小一档
+    val lineStyle = remember(tokens.termFontSize, tokens.termLineHeight) {
+        TextStyle(
+            fontFamily = FontFamily.Monospace,
+            fontSize = tokens.termFontSize.sp,
+            lineHeight = tokens.termLineHeight.sp,
+        )
+    }
     val state = rememberLazyListState()
 
     LaunchedEffect(lines.size) {
@@ -60,7 +71,7 @@ fun LogConsole(
             Text(
                 text = "等待执行…",
                 color = pal.textSecondary.copy(alpha = 0.6f),
-                style = MonoStyle,
+                style = lineStyle,
             )
         } else {
             LazyColumn(state = state) {
@@ -74,13 +85,15 @@ fun LogConsole(
                         LogLevel.BLOCK -> pal.danger
                         LogLevel.INFO -> pal.textSecondary
                     }
-                    Row(modifier = Modifier.padding(vertical = 1.dp)) {
-                        Text(
-                            text = line.time + " ",
-                            style = MonoStyle,
-                            color = pal.textSecondary.copy(alpha = 0.5f),
-                        )
-                        Text(text = line.text, style = MonoStyle, color = color)
+                    Row(modifier = Modifier.padding(vertical = 0.5.dp)) {
+                        if (tokens.termShowTime) {
+                            Text(
+                                text = line.time + " ",
+                                style = lineStyle,
+                                color = pal.textSecondary.copy(alpha = 0.45f),
+                            )
+                        }
+                        Text(text = line.text, style = lineStyle, color = color)
                     }
                 }
             }

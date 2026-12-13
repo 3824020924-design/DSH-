@@ -23,7 +23,11 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chengji.rootsuite.core.command.Catalog
@@ -88,6 +93,7 @@ fun FeatureScreen(
     var mode by remember { mutableStateOf(feature.mode) }
     var ptyOk by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var manual by remember { mutableStateOf("") }
 
     val appCtx = LocalContext.current.applicationContext
     val prefs = remember(appCtx) { PrefsRepository(appCtx) }
@@ -134,6 +140,34 @@ fun FeatureScreen(
         job?.cancel()
         running = false
         LogBus.warn("  ■ 已终止")
+    }
+
+    /** 手动敲一条命令，走同一个执行器，输出进本页终端。 */
+    val doManual = {
+        val cmd = manual.trim()
+        if (cmd.isEmpty()) {
+            LogBus.warn("请输入指令")
+        } else {
+            manual = ""
+            LogBus.cmd("$ " + cmd)
+            scope.launch {
+                running = true
+                job = launch {
+                    FeatureRunner.run(
+                        feature.copy(commands = listOf(cmd)),
+                    ) { actual ->
+                        if (actual != mode) {
+                            notice = "已自动降级为「" + actual.label + "」"
+                            val fell = actual.name
+                            scope.launch { prefs.setFeatureMode(fell) }
+                        }
+                    }
+                    running = false
+                }
+                job?.join()
+                running = false
+            }
+        }
     }
 
     GlassBackdrop {
@@ -278,7 +312,49 @@ fun FeatureScreen(
                 LogConsole(modifier = Modifier.fillMaxSize(), height = 0.dp)
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            FeatureDivider("手动指令")
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = manual,
+                    onValueChange = { manual = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("输入指令，回车执行…", fontSize = 11.5.sp, color = pal.textSecondary) },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = 12.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        color = pal.textPrimary,
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = pal.accent,
+                        unfocusedBorderColor = pal.textPrimary.copy(alpha = 0.12f),
+                        focusedContainerColor = pal.surfaceHi.copy(alpha = 0.4f),
+                        unfocusedContainerColor = pal.surfaceHi.copy(alpha = 0.3f),
+                        cursorColor = pal.accent,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { doManual() }),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = pal.accent,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable { doManual() },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "发送",
+                            tint = pal.background, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
 
             // ── 最下面：清屏 ──
             Surface(

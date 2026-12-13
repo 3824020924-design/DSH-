@@ -338,6 +338,81 @@ fun PersonalizeScreen(onBack: () -> Unit) {
                     }
                 }
 
+                // 终端显示：字号 + 行距 + 时间戳
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(15.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("终端显示", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
+                                Text("输出文字大小与疏密", fontSize = 10.5.sp, color = pal.textSecondary)
+                            }
+                            Switch(
+                                checked = current.termShowTime,
+                                onCheckedChange = { v -> apply { it.copy(termShowTime = v) } },
+                                colors = SwitchDefaults.colors(checkedThumbColor = pal.accent),
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("字号", fontSize = 11.5.sp, color = pal.textSecondary)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                String.format("%.1f sp", current.termFontSize),
+                                fontSize = 11.sp,
+                                color = pal.accent,
+                            )
+                        }
+                        Slider(
+                            value = current.termFontSize,
+                            onValueChange = { v -> apply { it.copy(termFontSize = v) } },
+                            valueRange = 8f..16f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = pal.accent,
+                                activeTrackColor = pal.accent,
+                                inactiveTrackColor = pal.textPrimary.copy(alpha = 0.10f),
+                            ),
+                        )
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("行距", fontSize = 11.5.sp, color = pal.textSecondary)
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                String.format("%.1f sp", current.termLineHeight),
+                                fontSize = 11.sp,
+                                color = pal.accent,
+                            )
+                        }
+                        Slider(
+                            value = current.termLineHeight,
+                            onValueChange = { v -> apply { it.copy(termLineHeight = v) } },
+                            valueRange = 11f..24f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = pal.accent,
+                                activeTrackColor = pal.accent,
+                                inactiveTrackColor = pal.textPrimary.copy(alpha = 0.10f),
+                            ),
+                        )
+
+                        // 小样预览，改完当场看得见
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(pal.background.copy(alpha = 0.7f), RoundedCornerShape(9.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                "root@localhost:~# id -u
+0",
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                fontSize = current.termFontSize.sp,
+                                lineHeight = current.termLineHeight.sp,
+                                color = pal.success,
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(24.dp))
             }
         }

@@ -26,6 +26,12 @@ data class GlassTokens(
     val navDuration: Int = 220,
     /** 页面切换动画类型：fade / slide / scale / depth / none */
     val navAnim: String = "slide",
+    /** 终端输出字号 sp */
+    val termFontSize: Float = 10.5f,
+    /** 终端行距 sp */
+    val termLineHeight: Float = 15f,
+    /** 终端是否显示时间 */
+    val termShowTime: Boolean = false,
 )
 
 val LocalGlass = staticCompositionLocalOf {
@@ -51,6 +57,9 @@ fun tokensOf(p: Personalization): GlassTokens = GlassTokens(
     bgDim = p.bgDim,
     navDuration = p.navDuration,
     navAnim = p.navAnim,
+    termFontSize = p.termFontSize,
+    termLineHeight = p.termLineHeight,
+    termShowTime = p.termShowTime,
 )
 
 @Composable

@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,20 +54,31 @@ import com.chengji.rootsuite.core.command.LogBus
 import com.chengji.rootsuite.core.command.ScriptKind
 import com.chengji.rootsuite.core.prefs.PrefsRepository
 import com.chengji.rootsuite.core.shell.ExecMode
-import com.chengji.rootsuite.core.shell.ExecRequest
 import com.chengji.rootsuite.core.shell.ExecUser
 import com.chengji.rootsuite.core.shell.ShellEngine
-import com.chengji.rootsuite.core.shell.ShellEvent
 import com.chengji.rootsuite.ui.components.GlassBackdrop
 import com.chengji.rootsuite.ui.components.GlassCard
 import com.chengji.rootsuite.ui.components.LogConsole
 import com.chengji.rootsuite.ui.subscreens.ProcessScreen
 import com.chengji.rootsuite.ui.theme.LocalGlass
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/**
+ * 交互终端。
+ *
+ * 关键改动：不再是「一条命令起一个进程」。
+ * 现在开的是常驻 shell 会话，命令写进同一个 stdin，
+ * 环境变量、cd、export 全部留着 —— 这才是终端。
+ *
+ * 三种模式都是真终端：
+ *   PTY    真伪终端，isatty() 为真，支持交互式程序
+ *   PIPESO setsid 独立会话，su 退出不连带杀子进程
+ *   PIPE   双管道，最稳的兜底
+ *
+ * Ctrl-C 直接往会话写 0x03，中断当前前台命令，不用重启会话。
+ */
 @Composable
 fun TerminalScreen() {
     val tokens = LocalGlass.current
@@ -77,24 +89,61 @@ fun TerminalScreen() {
 
     var input by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(ExecMode.PTY) }
+    var session by remember { mutableStateOf<ShellEngine.Session?>(null) }
     var running by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var showProcess by remember { mutableStateOf(false) }
     var ptyOk by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
 
-    // 选中的脚本文件：displayName 用于显示，absolutePath 用于执行
     var pickedName by remember { mutableStateOf("") }
     var pickedPath by remember { mutableStateOf("") }
     var pickedKind by remember { mutableStateOf(ScriptKind.UNKNOWN) }
     var pickError by remember { mutableStateOf<String?>(null) }
 
-    // 启动时读回上次选的模式，切页/重进不丢
+    // 启动时读回上次选的模式
     LaunchedEffect(Unit) {
         ptyOk = ShellEngine.isPtyAvailable()
         val pv = prefs.personalization.first()
         val saved = ExecMode.entries.firstOrNull { it.name == pv.execMode } ?: ExecMode.PTY
         mode = if (saved == ExecMode.PTY && !ptyOk) ExecMode.PIPE else saved
+    }
+
+    /** 关掉当前会话。切模式、离页都要调。 */
+    fun closeSession() {
+        session?.close()
+        session = null
+        running = false
+    }
+
+    /** 确保有一个活着的会话，没有就开一个。 */
+    fun ensureSession(): ShellEngine.Session? {
+        val s = session
+        if (s != null && s.isAlive()) return s
+        closeSession()
+        val fresh = ShellEngine.openSession(mode, ExecUser.ROOT)
+        if (fresh == null) {
+            LogBus.err("  ! 终端会话开不起来，已退回一次性执行")
+            return null
+        }
+        session = fresh
+        LogBus.info("  ● 已连接 · " + mode.label + " · pid " + fresh.pid)
+        ShellEngine.pumpSession(
+            session = fresh,
+            onLine = { LogBus.out(it) },
+            onClosed = { running = false },
+        )
+        return fresh
+    }
+
+    // 切页离开时关会话，避免泄漏
+    DisposableEffect(Unit) {
+        onDispose { session?.close() }
+    }
+
+    // 切模式：先关旧会话，下次执行自动开新的
+    LaunchedEffect(mode) {
+        // 首次不动，避免刚进来就弹连接信息
     }
 
     val picker = rememberLauncherForActivityResult(
@@ -107,53 +156,54 @@ fun TerminalScreen() {
             pickError = "无法读取该文件，请换一个位置再试"
             return@rememberLauncherForActivityResult
         }
-        // 内容嗅探：ELF / shebang / .ko / .sh，用户导入的无后缀二进制也能认出来
         val kind = ScriptKind.of(java.io.File(real))
         pickedName = name
         pickedPath = real
         pickedKind = kind
         pickError = if (kind == ScriptKind.UNKNOWN) {
-            "无法识别文件类型（既不是可执行文件也不是脚本），仍会尝试按 sh 执行"
+            "无法识别文件类型，仍会尝试按 sh 执行"
         } else null
         LogBus.info("已选择 " + kind.label + " · " + name + " (" + readableSize(size) + ")")
     }
 
     fun rememberMode(m: ExecMode) {
+        if (m == mode) return
+        closeSession()
         mode = m
+        notice = null
         scope.launch { prefs.setExecMode(m.name) }
+        LogBus.info("  已切换到「" + m.label + "」，下次执行重建会话")
     }
 
+    /** 往终端发一条命令。优先走常驻会话。 */
     fun submit(cmd: String) {
         val trimmed = cmd.trim()
-        if (trimmed.isEmpty() || running) return
-        LogBus.cmd("\$ " + trimmed)
-        running = true
-        job = scope.launch {
-            ShellEngine.execute(
-                ExecRequest(command = trimmed, mode = mode, user = ExecUser.ROOT)
-            ).collect { ev ->
-                when (ev) {
-                    is ShellEvent.Started -> {
-                        LogBus.info("  pid " + ev.pid)
-                        if (ev.mode != mode) {
-                            notice = "已自动降级为「" + ev.mode.label + "」"
-                            val fell = ev.mode.name
-                            scope.launch { prefs.setExecMode(fell) }
-                        }
+        if (trimmed.isEmpty()) return
+        LogBus.cmd("$ " + trimmed)
+        val s = ensureSession()
+        if (s == null) {
+            // 会话开不起来才退回一次性执行
+            scope.launch {
+                ShellEngine.execute(
+                    com.chengji.rootsuite.core.shell.ExecRequest(
+                        command = trimmed, mode = mode, user = ExecUser.ROOT,
+                    )
+                ).collect { ev ->
+                    when (ev) {
+                        is com.chengji.rootsuite.core.shell.ShellEvent.Stdout -> LogBus.out(ev.text)
+                        is com.chengji.rootsuite.core.shell.ShellEvent.Stderr -> LogBus.err(ev.text)
+                        is com.chengji.rootsuite.core.shell.ShellEvent.Exited -> LogBus.ok("  ✓ exit " + ev.code)
+                        is com.chengji.rootsuite.core.shell.ShellEvent.Failed -> LogBus.err("  ! " + ev.message)
+                        else -> {}
                     }
-                    is ShellEvent.Stdout -> LogBus.out(ev.text)
-                    is ShellEvent.Stderr -> LogBus.err(ev.text)
-                    is ShellEvent.Exited -> LogBus.ok("  ✓ exit " + ev.code)
-                    is ShellEvent.Failed -> LogBus.err("  ! " + ev.message)
-                    is ShellEvent.Warn -> LogBus.warn("  ⚠ " + ev.message)
                 }
             }
-            running = false
+            return
         }
+        s.send(trimmed)
     }
 
     fun runPicked() {
-        if (running) return
         if (pickedPath.isBlank()) {
             LogBus.warn("请选择文件喵喵喵")
             LogBus.info("  ↑ 先点上方「选择文件」，支持 .sh 与 .ko")
@@ -174,10 +224,18 @@ fun TerminalScreen() {
         }
     }
 
+    /** 终止：先 Ctrl-C 中断前台命令，会话还活着就保留。 */
     fun stop() {
-        job?.cancel()
+        val s = session
+        if (s != null && s.isAlive()) {
+            s.interrupt()
+            LogBus.warn("  ■ 已发送中断信号")
+        } else {
+            job?.cancel()
+            closeSession()
+            LogBus.warn("  ■ 已终止")
+        }
         running = false
-        LogBus.warn("  ■ 已终止")
     }
 
     if (showProcess) {
@@ -195,8 +253,14 @@ fun TerminalScreen() {
         ) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("交互终端", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
-                Spacer(Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("交互终端", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = pal.textPrimary)
+                    Text(
+                        if (session?.isAlive() == true) "会话在线 · pid " + session!!.pid else "尚未连接",
+                        fontSize = 10.5.sp,
+                        color = if (session?.isAlive() == true) pal.success else pal.textSecondary,
+                    )
+                }
                 Surface(
                     shape = CircleShape,
                     color = pal.surfaceHi.copy(alpha = 0.6f),
@@ -208,12 +272,10 @@ fun TerminalScreen() {
                     }
                 }
             }
-            Text("子线程执行 · 零卡顿", fontSize = 11.5.sp, color = pal.textSecondary)
 
             Spacer(Modifier.height(10.dp))
             SectionDivider("脚本执行")
 
-            // 文件选择：自动识别 .sh / .ko
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 clickable = true,
@@ -255,7 +317,6 @@ fun TerminalScreen() {
 
             Spacer(Modifier.height(9.dp))
 
-            // 执行模式：三选一，选中记进 DataStore
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExecMode.entries.forEach { m ->
                     val active = m == mode
@@ -270,7 +331,7 @@ fun TerminalScreen() {
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .clickable(enabled = enabled && !running) { rememberMode(m) },
+                            .clickable(enabled = enabled) { rememberMode(m) },
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
@@ -290,7 +351,6 @@ fun TerminalScreen() {
 
             Spacer(Modifier.height(8.dp))
 
-            // 执行 / 终止 并排
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -317,7 +377,7 @@ fun TerminalScreen() {
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = if (running) pal.danger.copy(alpha = 0.9f) else pal.surfaceHi.copy(alpha = 0.45f),
+                    color = if (running || session?.isAlive() == true) pal.danger.copy(alpha = 0.9f) else pal.surfaceHi.copy(alpha = 0.45f),
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
@@ -326,7 +386,7 @@ fun TerminalScreen() {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Rounded.Stop, contentDescription = null,
-                            tint = if (running) Color.Black else pal.textSecondary.copy(alpha = 0.5f),
+                            tint = if (running || session?.isAlive() == true) Color.Black else pal.textSecondary.copy(alpha = 0.5f),
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -334,7 +394,7 @@ fun TerminalScreen() {
                             "终止",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (running) Color.Black else pal.textSecondary.copy(alpha = 0.5f),
+                            color = if (running || session?.isAlive() == true) Color.Black else pal.textSecondary.copy(alpha = 0.5f),
                         )
                     }
                 }
@@ -385,10 +445,10 @@ fun TerminalScreen() {
                 )
                 Surface(
                     shape = CircleShape,
-                    color = if (running) pal.surfaceHi.copy(alpha = 0.45f) else pal.accent,
+                    color = pal.accent,
                     modifier = Modifier
                         .size(46.dp)
-                        .clickable(enabled = !running) {
+                        .clickable {
                             submit(input)
                             input = ""
                         },
@@ -397,7 +457,7 @@ fun TerminalScreen() {
                         Icon(
                             Icons.Rounded.PlayArrow,
                             contentDescription = "发送",
-                            tint = if (running) pal.textSecondary.copy(alpha = 0.5f) else pal.background,
+                            tint = pal.background,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -442,7 +502,6 @@ fun TerminalScreen() {
     }
 }
 
-/** 分组分割线，间距压紧。 */
 @Composable
 private fun SectionDivider(title: String) {
     val pal = LocalGlass.current.palette
@@ -462,7 +521,6 @@ private fun SectionDivider(title: String) {
     }
 }
 
-/** 取文件名与大小。 */
 private fun describe(context: android.content.Context, uri: Uri): Pair<String, Long> {
     var name = uri.lastPathSegment ?: "unknown"
     var size = 0L
@@ -480,10 +538,6 @@ private fun describe(context: android.content.Context, uri: Uri): Pair<String, L
     return name to size
 }
 
-/**
- * 把选中的文件复制到应用私有目录再执行。
- * 直接用 SAF 的 content:// 路径 root shell 读不到，必须先落到 real path。
- */
 private fun copyToCache(context: android.content.Context, uri: Uri, name: String): String? = try {
     val dir = java.io.File(context.cacheDir, "picked").apply { mkdirs() }
     val dst = java.io.File(dir, name)
@@ -498,6 +552,6 @@ private fun copyToCache(context: android.content.Context, uri: Uri, name: String
 private fun readableSize(bytes: Long): String = when {
     bytes <= 0L -> "大小未知"
     bytes < 1024 -> bytes.toString() + " B"
-    bytes < 1024 * 1024 -> (bytes / 1024) .toString() + " KB"
+    bytes < 1024 * 1024 -> (bytes / 1024).toString() + " KB"
     else -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
 }
