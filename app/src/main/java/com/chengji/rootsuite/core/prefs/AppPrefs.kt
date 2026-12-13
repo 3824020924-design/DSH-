@@ -43,6 +43,9 @@ data class Personalization(
     val termLineHeight: Float = 15f,
     /** 终端是否显示时间戳 */
     val termShowTime: Boolean = false,
+
+    /** 模块下载目录。空表示用默认的 Download/YXRoot。 */
+    val downloadDir: String = "",
 )
 
 class PrefsRepository(private val context: Context) {
@@ -65,6 +68,7 @@ class PrefsRepository(private val context: Context) {
         val TERM_FONT = floatPreferencesKey("p_term_font")
         val TERM_LINE = floatPreferencesKey("p_term_line")
         val TERM_TIME = booleanPreferencesKey("p_term_time")
+        val DL_DIR = stringPreferencesKey("p_download_dir")
         val CONFIRM_DESTRUCTIVE = booleanPreferencesKey("p_confirm_destructive")
         val LOG_LINES = intPreferencesKey("p_log_lines")
         val DISCLAIMER_ACCEPTED = booleanPreferencesKey("p_disclaimer_accepted")
@@ -99,6 +103,7 @@ class PrefsRepository(private val context: Context) {
         termFontSize = this[Keys.TERM_FONT] ?: 10.5f,
         termLineHeight = this[Keys.TERM_LINE] ?: 15f,
         termShowTime = this[Keys.TERM_TIME] ?: false,
+        downloadDir = this[Keys.DL_DIR] ?: "",
     )
 
     suspend fun updatePersonalization(block: (Personalization) -> Personalization) {
@@ -121,6 +126,7 @@ class PrefsRepository(private val context: Context) {
             p[Keys.TERM_FONT] = next.termFontSize
             p[Keys.TERM_LINE] = next.termLineHeight
             p[Keys.TERM_TIME] = next.termShowTime
+            p[Keys.DL_DIR] = next.downloadDir
         }
     }
 

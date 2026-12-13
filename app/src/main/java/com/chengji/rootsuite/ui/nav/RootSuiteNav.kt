@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chengji.rootsuite.ui.screens.HomeScreen
 import com.chengji.rootsuite.ui.screens.PermRootScreen
+import com.chengji.rootsuite.ui.screens.RepoScreen
 import com.chengji.rootsuite.ui.screens.SettingsScreen
 import com.chengji.rootsuite.ui.screens.TempRootScreen
 import com.chengji.rootsuite.ui.screens.TerminalScreen
@@ -57,6 +59,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     HOME("主页", Icons.Rounded.Home),
     TEMP("临时", Icons.Rounded.Bolt),
     PERM("永久", Icons.Rounded.Lock),
+    REPO("仓库", Icons.Rounded.Widgets),
     TERMINAL("终端", Icons.Rounded.Terminal),
     SETTINGS("设置", Icons.Rounded.Settings),
 }
@@ -104,12 +107,14 @@ fun RootSuiteNav() {
                 Tab.HOME -> HomeScreen(onOpenTab = { tab = it })
                 Tab.TEMP -> TempRootScreen()
                 Tab.PERM -> PermRootScreen()
+                Tab.REPO -> RepoScreen()
                 Tab.TERMINAL -> TerminalScreen()
                 Tab.SETTINGS -> SettingsScreen()
             }
         }
 
-        BottomBar(
+        LiquidNavBar(
+            tabs = Tab.entries.toList(),
             selected = tab,
             onSelect = { tab = it },
             modifier = Modifier.align(Alignment.BottomCenter),
