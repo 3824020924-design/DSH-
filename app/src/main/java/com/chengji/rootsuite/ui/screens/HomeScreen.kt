@@ -117,7 +117,10 @@ fun HomeScreen(
             }
 
             item {
-                DeviceInfoCard(status)
+                DeviceInfoCard(status, onRunSe = { cmd ->
+                    com.chengji.rootsuite.core.command.PendingCommand.set(cmd)
+                    onOpenTab(Tab.TERMINAL)
+                })
             }
 
             item { SectionDivider("快捷设置") }
@@ -249,7 +252,7 @@ private fun SectionDivider(title: String) {
 }
 
 @Composable
-private fun DeviceInfoCard(status: RootStatus) {
+private fun DeviceInfoCard(status: RootStatus, onRunSe: (String) -> Unit) {
     val tokens = LocalGlass.current
     val pal = tokens.palette
     val rows = listOf(
@@ -266,9 +269,32 @@ private fun DeviceInfoCard(status: RootStatus) {
             Text("设备信息", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = pal.textPrimary)
             Spacer(Modifier.height(10.dp))
             rows.forEach { (k, v) ->
-                Row(modifier = Modifier.padding(vertical = 3.dp)) {
+                val seRow = k == "SE 状态"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (seRow) Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable {
+                                    onRunSe("getenforce; echo '---'; getenforce | grep -qi permissive && echo permissive || echo enforcing")
+                                }
+                                .padding(vertical = 3.dp, horizontal = 4.dp)
+                            else Modifier.padding(vertical = 3.dp)
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(k, fontSize = 12.sp, color = pal.textSecondary, modifier = Modifier.width(64.dp))
-                    Text(v.ifBlank { "—" }, fontSize = 12.sp, color = pal.textPrimary)
+                    Text(
+                        v.ifBlank { "—" },
+                        fontSize = 12.sp,
+                        color = if (seRow) pal.accent else pal.textPrimary,
+                        fontWeight = if (seRow) FontWeight.Medium else FontWeight.Normal,
+                    )
+                    if (seRow) {
+                        Spacer(Modifier.weight(1f))
+                        Text("点此跳转终端", fontSize = 9.5.sp, color = pal.textSecondary.copy(alpha = 0.75f))
+                    }
                 }
             }
         }

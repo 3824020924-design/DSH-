@@ -3,6 +3,7 @@ package com.chengji.rootsuite.ui.theme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -24,7 +25,10 @@ data class ThemePalette(
     val success: Color,
     val warning: Color,
     val glassTint: Color,
-)
+) {
+    /** 背景偏暗即为深色主题。卡片与背景的层次算法要按它分档。 */
+    val isDark: Boolean get() = background.luminance() < 0.42f
+}
 
 val DeepSea = ThemePalette(
     id = "deep_sea",

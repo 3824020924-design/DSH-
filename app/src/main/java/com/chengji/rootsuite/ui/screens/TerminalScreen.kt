@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chengji.rootsuite.core.command.FeatureRunner
 import com.chengji.rootsuite.core.command.LogBus
+import com.chengji.rootsuite.core.command.PendingCommand
 import com.chengji.rootsuite.core.command.ScriptKind
 import com.chengji.rootsuite.core.prefs.PrefsRepository
 import com.chengji.rootsuite.core.shell.ExecMode
@@ -96,6 +97,7 @@ fun TerminalScreen() {
     var ptyOk by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<String?>(null) }
 
+    var pendingRun by remember { mutableStateOf<String?>(null) }
     var pickedName by remember { mutableStateOf("") }
     var pickedPath by remember { mutableStateOf("") }
     var pickedKind by remember { mutableStateOf(ScriptKind.UNKNOWN) }
@@ -107,6 +109,10 @@ fun TerminalScreen() {
         val pv = prefs.personalization.first()
         val saved = ExecMode.entries.firstOrNull { it.name == pv.execMode } ?: ExecMode.PTY
         mode = if (saved == ExecMode.PTY && !ptyOk) ExecMode.PIPE else saved
+
+        // 别的页面投递过来的命令，进来就跑
+        val pending = PendingCommand.take()
+        if (pending != null) pendingRun = pending
     }
 
     /** 关掉当前会话。切模式、离页都要调。 */
@@ -134,6 +140,13 @@ fun TerminalScreen() {
             onClosed = { running = false },
         )
         return fresh
+    }
+
+    // 有外部投递的命令就执行一次
+    LaunchedEffect(pendingRun) {
+        val cmd = pendingRun ?: return@LaunchedEffect
+        pendingRun = null
+        submit(cmd)
     }
 
     // 切页离开时关会话，避免泄漏

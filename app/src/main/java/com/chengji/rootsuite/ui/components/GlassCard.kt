@@ -11,37 +11,50 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush as ComposeBrush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.chengji.rootsuite.ui.theme.BackdropSnapshot
+import com.chengji.rootsuite.ui.theme.LiquidGlass
 import com.chengji.rootsuite.ui.theme.LocalGlass
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * 液态玻璃卡片。
  *
- * 视觉上要像一块有厚度的玻璃，靠四层叠加做出来：
- *   1. 底面 —— 半透明染色，能透出背后的光
- *   2. 顶部高光带 —— 光从上方来，玻璃上沿亮
- *   3. 边缘高光圈 —— 沿圆角内缩 1px 画一圈极淡的亮线，这是玻璃"厚度"的关键
- *   4. 底部内阴影 —— 下沿压暗，和上沿高光对抗，厚度就出来了
+ * 绘制优先级：
+ *   1. 能用 AGSL 就真折射 —— 采样背后那张背景位图，按圆角距离场位移，
+ *      这是一块有厚度的凸透镜，不是半透明色块
+ *   2. 不能用才退回四层渐变（老方案，保底）
  *
- * 按压时同时动三样：整块下沉、投影收紧、内阴影加深。
- * 只做缩放会像"贴纸被按扁"，三样一起动才有"按进去了"的深度感。
+ * 重影问题已修：老版本在 graphicsLayer 里同时设 clip=false + shadowElevation，
+ * 阴影 RenderNode 会按矩形单独成层，压出方块残影。现在阴影走 Modifier.shadow，
+ * 本体只用 drawBehind，且都在圆角裁剪内。
  */
 @Composable
 fun GlassCard(
@@ -55,17 +68,17 @@ fun GlassCard(
     val pal = tokens.palette
     val c = corner ?: tokens.corner
     val shape = RoundedCornerShape(c)
+    val dark = pal.isDark
+    val density = LocalDensity.current
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    // 按下进度 0..1，弹簧回弹
     val press by animateFloatAsState(
         targetValue = if (pressed && tokens.motion) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 1000f),
         label = "glass_press",
     )
-    // 浮起高度，按下时收紧
     val lift by animateFloatAsState(
         targetValue = if (pressed && tokens.motion) 0f else 1f,
         animationSpec = tween(190),
@@ -73,82 +86,118 @@ fun GlassCard(
     )
 
     val g = tokens.glassStrength
-    val bodyAlpha = (tokens.cardOpacity * 0.62f + 0.14f).coerceIn(0.15f, 0.92f)
+
+    // 记住卡片尺寸，供着色器算距离场
+    var sizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
+    // 背景位图变了要重建着色器
+    val rev = BackdropSnapshot.revision
+
+    val shader: Shader? = remember(sizePx, rev, c, g, dark, press, tokens.cardOpacity, pal.id) {
+        if (!LiquidGlass.available) null
+        else if (sizePx.width <= 0 || sizePx.height <= 0) null
+        else {
+            val tintAmt = if (dark) {
+                (tokens.cardOpacity * 0.30f + 0.42f).coerceIn(0.42f, 0.80f)
+            } else {
+                (tokens.cardOpacity * 0.22f + 0.58f).coerceIn(0.58f, 0.90f)
+            }
+            LiquidGlass.shader(
+                backdrop = BackdropSnapshot.bitmap,
+                sizePx = floatArrayOf(sizePx.width.toFloat(), sizePx.height.toFloat()),
+                radiusPx = with(density) { c.toPx() },
+                tint = if (dark) pal.surface else pal.surface,
+                tintAmt = tintAmt,
+                edge = (if (dark) 0.10f else 0.30f) * g,
+                depth = (if (dark) 0.26f else 0.10f) * g,
+                press = press,
+            )
+        }
+    }
 
     Box(
         modifier = modifier
+            .onSizeChanged { sizePx = it }
             .graphicsLayer {
-                // 下沉：缩小一点点 + 投影骤减
-                val sink = 1f - press * 0.018f
+                val sink = 1f - press * 0.020f
                 scaleX = sink
                 scaleY = sink
-                this.shape = shape
-                clip = false
-                shadowElevation = (3f + lift * 16f) * density
-                ambientShadowColor = Color.Black.copy(alpha = 0.45f)
-                spotShadowColor = Color.Black.copy(alpha = 0.60f)
             }
+            .shadow(
+                elevation = (if (dark) 7.dp else 3.dp) * (0.35f + lift * 0.65f),
+                shape = shape,
+                clip = false,
+                ambientColor = if (dark) Color.Black else pal.accent.copy(alpha = 0.45f),
+                spotColor = if (dark) Color.Black else pal.accent.copy(alpha = 0.55f),
+            )
             .clip(shape)
-            .drawWithCache {
+            .drawBehind {
                 val w = size.width
                 val h = size.height
                 val r = c.toPx()
-                val inset = 1.2f
+                val inset = 0.9.dp.toPx()
 
-                // 1. 主体：自上而下由亮到暗，模拟光从上面打下来
-                val body = Brush.verticalGradient(
-                    colors = listOf(
-                        pal.surfaceHi.copy(alpha = bodyAlpha * 0.94f),
-                        pal.surface.copy(alpha = bodyAlpha),
-                        pal.surface.copy(alpha = bodyAlpha * 0.90f),
-                    ),
-                )
-
-                // 2. 顶部高光带：只覆盖上沿 40% 高度
-                val topGlow = Brush.verticalGradient(
-                    colors = listOf(
-                        pal.textPrimary.copy(alpha = (0.11f + press * 0.03f) * g),
-                        Color.Transparent,
-                    ),
-                    endY = h * 0.42f,
-                )
-
-                // 3. 边缘高光圈：沿内缩的圆角矩形描一圈渐变亮线
-                val rimBrush = Brush.linearGradient(
-                    colors = listOf(
-                        pal.textPrimary.copy(alpha = 0.26f * g + press * 0.10f),
-                        pal.textPrimary.copy(alpha = 0.06f),
-                        pal.textPrimary.copy(alpha = 0.16f * g),
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h),
-                )
-
-                // 4. 底部内阴影：下沿一道暗，做出厚度
-                val bottomShade = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.Black.copy(alpha = (0.16f + press * 0.12f) * g),
-                    ),
-                    startY = h * 0.55f,
-                    endY = h,
-                )
-
-                onDrawBehind {
-                    drawRect(body)
-                    drawRect(topGlow)
-                    drawRect(bottomShade)
-                    // 内缩描边，这是"玻璃边"的核心
+                val sh = shader
+                if (sh != null) {
+                    // 真折射：着色器自己算染色、折射、高光、内阴影
+                    drawRoundRect(brush = ComposeBrush(sh), cornerRadius = CornerRadius(r))
+                } else {
+                    // 降级：四层渐变
+                    val base = if (dark) {
+                        (tokens.cardOpacity * 0.55f + 0.30f).coerceIn(0.30f, 0.94f)
+                    } else {
+                        (tokens.cardOpacity * 0.38f + 0.56f).coerceIn(0.56f, 0.97f)
+                    }
                     drawRoundRect(
-                        brush = rimBrush,
-                        topLeft = Offset(inset, inset),
-                        size = Size(w - inset * 2f, h - inset * 2f),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                            (r - inset).coerceAtLeast(0f),
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                lerpColor(pal.surfaceHi, pal.surface, 0.15f).copy(alpha = base),
+                                pal.surface.copy(alpha = base),
+                                lerpColor(pal.surface, pal.background, 0.22f).copy(alpha = base),
+                            ),
                         ),
-                        style = Stroke(width = 1.3f),
+                        cornerRadius = CornerRadius(r),
+                    )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = (if (dark) 0.10f else 0.34f) * g * (1f - press * 0.45f)),
+                                Color.Transparent,
+                            ),
+                            endY = h * 0.22f,
+                        ),
+                        cornerRadius = CornerRadius(r),
+                    )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                (if (dark) Color.Black else pal.accent).copy(
+                                    alpha = (if (dark) 0.26f else 0.10f) * g + press * 0.10f,
+                                ),
+                            ),
+                            startY = h * 0.52f,
+                        ),
+                        cornerRadius = CornerRadius(r),
                     )
                 }
+
+                // 最外一圈内描边，无论折射与否都画，负责"玻璃边缘"
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (if (dark) 0.14f else 0.55f) * g),
+                            if (dark) Color.White.copy(alpha = 0.02f) else pal.accent.copy(alpha = 0.08f),
+                            if (dark) Color.Black.copy(alpha = 0.16f) else pal.accent.copy(alpha = 0.14f),
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(w, h),
+                    ),
+                    topLeft = Offset(inset, inset),
+                    size = Size(w - inset * 2f, h - inset * 2f),
+                    cornerRadius = CornerRadius((r - inset).coerceAtLeast(0f)),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
             }
             .then(
                 if (clickable && onClick != null) {
@@ -163,17 +212,43 @@ fun GlassCard(
     )
 }
 
+private fun lerpColor(a: Color, b: Color, t: Float): Color = Color(
+    red = a.red + (b.red - a.red) * t,
+    green = a.green + (b.green - a.green) * t,
+    blue = a.blue + (b.blue - a.blue) * t,
+    alpha = a.alpha + (b.alpha - a.alpha) * t,
+)
+
 /**
  * 页面背景。
  *
- * 渐变模式刻意做成「暗底 + 极淡柔光 + 底部压暗」：
- * 背景足够暗，卡片（surface）才浮得起来，层次一眼能分开。
- * 之前柔光太亮，卡片和背景糊成一片，所以看着没层次。
+ * 除了画出来，还顺手把同一套参数渲染成一张半分辨率位图交给 BackdropSnapshot，
+ * 卡片才有东西可折射。背景是纯渐变时这一步是必需的。
  */
 @Composable
 fun GlassBackdrop(content: @Composable BoxScope.() -> Unit) {
     val tokens = LocalGlass.current
     val pal = tokens.palette
+    val dark = pal.isDark
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+
+    val screenW = with(density) { configuration.screenWidthDp.dp.toPx() }.toInt()
+    val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }.toInt()
+
+    LaunchedEffect(pal.id, tokens.bgType, tokens.bgImagePath, tokens.bgDim, screenW, screenH) {
+        if (screenW > 0 && screenH > 0) {
+            val bmp = BackdropSnapshot.render(
+                pal = pal,
+                width = screenW,
+                height = screenH,
+                bgType = tokens.bgType,
+                bgImagePath = tokens.bgImagePath,
+                bgDim = tokens.bgDim,
+            )
+            if (bmp != null) BackdropSnapshot.publish(bmp)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(pal.background)) {
         if (tokens.bgType == "image" && tokens.bgImagePath.isNotEmpty()) {
@@ -194,21 +269,32 @@ fun GlassBackdrop(content: @Composable BoxScope.() -> Unit) {
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(pal.accent.copy(alpha = 0.11f), Color.Transparent),
-                            center = Offset(260f, 90f),
-                            radius = 1150f,
+                            colors = listOf(
+                                pal.accent.copy(alpha = if (dark) 0.16f else 0.13f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(330f, 130f),
+                            radius = 1200f,
                         )
                     )
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(pal.accentAlt.copy(alpha = 0.055f), Color.Transparent),
-                            center = Offset(950f, 2150f),
-                            radius = 1050f,
+                            colors = listOf(
+                                pal.accentAlt.copy(alpha = if (dark) 0.09f else 0.11f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(980f, 2200f),
+                            radius = 1150f,
                         )
                     )
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.34f)),
+                            colors = listOf(
+                                Color.Transparent,
+                                (if (dark) Color.Black else pal.accent).copy(
+                                    alpha = if (dark) 0.38f else 0.07f,
+                                ),
+                            ),
                         )
                     ),
             )
