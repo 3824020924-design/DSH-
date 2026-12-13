@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +67,7 @@ fun LiquidNavBar(
     val pal = tokens.palette
     val dark = pal.isDark
 
+    val density = LocalDensity.current
     val index = tabs.indexOf(selected).coerceAtLeast(0)
 
     // 液滴位置，用 Animatable 才能自己控弹簧
@@ -84,10 +86,10 @@ fun LiquidNavBar(
         // 每一项的宽度：总宽去掉左右内边距后平分
         val itemW: Dp = (maxWidth - padH * 2) / tabs.size
 
-        LaunchedEffect(index, maxWidth, tokens.motion) {
-            val target = with(androidx.compose.ui.platform.LocalDensity.current) {
-                (padH + itemW * index).toPx()
-            }
+        val padHPx = with(density) { padH.toPx() }
+        val itemWPx = with(density) { itemW.toPx() }
+        LaunchedEffect(index, maxWidth, tokens.motion, itemWPx) {
+            val target = padHPx + itemWPx * index
             if (!tokens.motion) {
                 dropX.snapTo(target)
                 stretch.snapTo(1f)
@@ -138,9 +140,7 @@ fun LiquidNavBar(
             // 液滴
             Box(
                 modifier = Modifier
-                    .offset(x = with(androidx.compose.ui.platform.LocalDensity.current) {
-                        dropX.value.toDp()
-                    })
+                    .offset(x = with(density) { dropX.value.toDp() })
                     .width(itemW + 2.dp)
                     .height(barHeight - 12.dp)
                     .align(Alignment.CenterStart)
