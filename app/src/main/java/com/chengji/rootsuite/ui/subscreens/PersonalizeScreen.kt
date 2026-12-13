@@ -402,8 +402,7 @@ fun PersonalizeScreen(onBack: () -> Unit) {
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                "root@localhost:~# id -u
-0",
+                                "root@localhost:~# id -u",
                                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                 fontSize = current.termFontSize.sp,
                                 lineHeight = current.termLineHeight.sp,

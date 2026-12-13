@@ -79,9 +79,9 @@ fun GlassCard(
         modifier = modifier
             .graphicsLayer {
                 // 下沉：缩小一点点 + 投影骤减
-                val s = 1f - press * 0.018f
-                scaleX = s
-                scaleY = s
+                val sink = 1f - press * 0.018f
+                scaleX = sink
+                scaleY = sink
                 shape = shape
                 clip = false
                 shadowElevation = (3f + lift * 16f) * density

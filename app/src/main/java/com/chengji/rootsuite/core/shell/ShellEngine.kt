@@ -279,9 +279,9 @@ object ShellEngine {
      */
     class Session internal constructor(
         val mode: ExecMode,
-        private val process: Process,
+        internal val process: Process,
         private val writer: java.io.OutputStream,
-        private val pfd: ParcelFileDescriptor?,
+        internal val pfd: ParcelFileDescriptor?,
         private val masterFd: Int,
     ) {
         val pid: Int = safePid(process)
